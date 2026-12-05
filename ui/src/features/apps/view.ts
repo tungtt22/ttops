@@ -1,8 +1,8 @@
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { api, bytes, type Scan, type ScanItem } from "../../api";
-import { card, el, plural, row, setStatus } from "../../ui";
+import { card, el, plural, row, setStatus, toast } from "../../ui";
 import { ruleIcon, showImage } from "../../icons";
-import { confirmCleanup } from "../storage/clean";
+import { confirmCleanup, runSummary } from "../storage/clean";
 
 let unlisten: UnlistenFn | undefined;
 
@@ -76,10 +76,16 @@ export async function appsView(root: HTMLElement): Promise<void> {
       if (!selected.length || !scan) return;
       try {
         const run = await confirmCleanup(scan.id, selected, { allowPermanent: false, uninstall: single });
-        if (!run) return;
-        const skipped = run.results.filter((r) => r.outcome === "skipped");
-        setStatus(status, `Done. ${single ? "Uninstalled" : "Moved to the Trash:"} ${plural(run.results.length - skipped.length, "item")} (${bytes(run.freedBytes)}).${skipped.length ? ` ${plural(skipped.length, "item")} could not be removed: ${skipped.map((r) => `${r.label} (${r.reason ?? "failed"})`).join(", ")}.` : ""} Scan again to refresh the list.`);
-      } catch (error) { setStatus(status, String(error)); }
+        if (!run || !scan) return;
+        const removed = new Set(run.results.filter((r) => r.outcome === "succeeded").map((r) => r.itemId));
+        // A partly failed uninstall keeps the app listed so the user can see it is still there.
+        const failed = new Set(run.results.filter((r) => r.outcome === "skipped").map((r) => r.itemId));
+        scan = { ...scan, items: scan.items.filter((item) => !removed.has(item.id) || failed.has(item.id)) };
+        draw();
+        const summary = runSummary(run, single ? "uninstalling" : "removing");
+        setStatus(status, `Done. ${summary.text}`);
+        toast(summary.text, summary.ok ? "ok" : "warn");
+      } catch (error) { setStatus(status, String(error)); toast(String(error), "error"); }
     };
     return box;
   };

@@ -1,8 +1,8 @@
 import { listen } from "@tauri-apps/api/event";
 import { api, bytes, type Scan, type ScanItem, type Settings } from "../../api";
-import { card, el, plural, row, setStatus } from "../../ui";
+import { card, el, plural, row, setStatus, toast } from "../../ui";
 import { ruleIcon } from "../../icons";
-import { confirmCleanup } from "./clean";
+import { confirmCleanup, runSummary } from "./clean";
 
 interface ScanFinished { scanId: string; status: Scan["status"]; }
 
@@ -73,7 +73,13 @@ export async function storageView(root: HTMLElement): Promise<void> {
     else earlyFinishedScanId = payload.scanId;
   });
   await listen<{ done: number; total: number; current: { label: string } }>("cleanup://progress", ({ payload }) => {
-    setStatus(status, `Removing ${payload.done} of ${payload.total}: ${payload.current.label}`, payload.done < payload.total);
+    progress.hidden = false;
+    progressStep.textContent = `Removing ${payload.current.label}`;
+    progressCount.textContent = `${payload.done} of ${payload.total}`;
+    progressFill.style.width = `${Math.round((payload.done / Math.max(1, payload.total)) * 100)}%`;
+    progressFound.textContent = "Please wait. Do not quit TTops until this finishes.";
+    const selection = root.querySelector("#selection");
+    if (selection) selection.textContent = `Removing ${payload.done} of ${payload.total}…`;
   });
 
   const intro = root.querySelector<HTMLElement>("#intro")!;
@@ -149,12 +155,24 @@ export function render(root: HTMLElement, scan: Scan): void {
   if (bar) bar.hidden = false;
   clean.onclick = async () => {
     const selected = selectedItems();
+    clean.disabled = true;
     try {
       const run = await confirmCleanup(scan.id, selected);
-      if (!run) return;
-      const skipped = run.results.filter((result) => result.outcome === "skipped");
-      setStatus(status, `Done. Freed ${bytes(run.freedBytes)} by removing ${plural(run.results.length - skipped.length, "item")}.${skipped.length ? ` ${plural(skipped.length, "item")} could not be removed: ${skipped.map((result) => `${result.label} (${result.reason ?? "failed"})`).join(", ")}.` : ""} Scan again to refresh the list.`);
-    } catch (error) { setStatus(status, String(error)); }
+      if (!run) { updateClean(); return; }
+      root.querySelector<HTMLElement>("#progress")?.setAttribute("hidden", "");
+      const removed = new Set(run.results.filter((result) => result.outcome === "succeeded").map((result) => result.itemId));
+      render(root, { ...scan, items: scan.items.filter((item) => !removed.has(item.id)) });
+      const summary = runSummary(run, "removing");
+      setStatus(status, `Done. ${summary.text}`);
+      toast(summary.text, summary.ok ? "ok" : "warn");
+      const volume = root.querySelector<HTMLElement>("#volume");
+      if (volume) api.volume().then((info) => volume.replaceChildren(...usage(info))).catch(() => {});
+    } catch (error) {
+      root.querySelector<HTMLElement>("#progress")?.setAttribute("hidden", "");
+      setStatus(status, String(error));
+      toast(String(error), "error");
+      updateClean();
+    }
   };
 }
 

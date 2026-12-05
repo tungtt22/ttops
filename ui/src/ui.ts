@@ -38,3 +38,16 @@ export function setStatus(status: Element, text: string, busy = false): void {
   status.textContent = text;
   status.classList.toggle("busy", busy);
 }
+
+/** A notification in the corner that stays visible wherever the page is scrolled. */
+export function toast(text: string, kind: "ok" | "warn" | "error" = "ok"): void {
+  let stack = document.querySelector<HTMLElement>(".toasts");
+  if (!stack) { stack = el("div", "toasts"); stack.setAttribute("role", "status"); document.body.append(stack); }
+  const note = el("div", `toast ${kind}`);
+  note.append(el("strong", undefined, kind === "ok" ? "Done" : kind === "warn" ? "Done, with problems" : "Something went wrong"), el("p", undefined, text));
+  const close = el("button", "toast-close", "✕"); close.type = "button"; close.title = "Dismiss";
+  close.onclick = () => note.remove();
+  note.append(close);
+  stack.append(note);
+  setTimeout(() => note.remove(), kind === "ok" ? 10_000 : 30_000);
+}

@@ -106,6 +106,29 @@ export function buildCleanupDialog(preview: Preview, selected: ScanItem[], allow
   return { nodes, permanentInput, appDataInput, ackInput: ack.input };
 }
 
+const SKIPS: Record<string, string> = {
+  noLongerExists: "already gone",
+  protected: "protected",
+  inUse: "in use",
+  permissionDenied: "no permission",
+  locked: "locked",
+  cannotMoveToTrash: "could not move to the Trash",
+  failed: "failed",
+};
+
+/** One sentence describing a finished run; `verb` is e.g. "removing" or "uninstalling". */
+export function runSummary(run: CleanupRun, verb: string): { text: string; ok: boolean } {
+  const skipped = run.results.filter((result) => result.outcome === "skipped");
+  const done = run.results.length - skipped.length;
+  const unit = (count: number) => `${count} ${count === 1 ? "item" : "items"}`;
+  let text = `Freed ${bytes(run.freedBytes)} by ${verb} ${unit(done)}.`;
+  if (skipped.length) {
+    const shown = skipped.slice(0, 3).map((result) => `${result.label} (${SKIPS[result.reason ?? ""] ?? result.reason ?? "failed"})`);
+    text += ` ${unit(skipped.length)} could not be removed: ${shown.join(", ")}${skipped.length > 3 ? ", …" : ""}.`;
+  }
+  return { text, ok: skipped.length === 0 };
+}
+
 /** Preview → confirm → run. The backend preview is authoritative: it shows every
  *  item with its action, refusals, and whether an irreversible acknowledgement is needed. */
 export async function confirmCleanup(scanId: string, selected: ScanItem[], options: { allowPermanent?: boolean; uninstall?: boolean } = {}): Promise<CleanupRun | undefined> {

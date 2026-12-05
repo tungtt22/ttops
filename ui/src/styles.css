@@ -159,6 +159,15 @@ details.manual > summary { cursor: pointer; color: var(--muted); font-size: 12px
 details.manual .add-row { margin-top: 6px; }
 select { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 7px; padding: 4px 8px; }
 
+/* Toasts */
+.toasts { position: fixed; right: 20px; bottom: 20px; z-index: 50; display: flex; flex-direction: column; gap: 10px; max-width: 380px; }
+.toast { position: relative; background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--ok); border-radius: 10px; padding: 12px 36px 12px 14px; box-shadow: 0 10px 30px rgb(0 0 0 / 25%); animation: toast-in 0.2s ease-out; }
+.toast.warn { border-left-color: var(--warn); }
+.toast.error { border-left-color: var(--danger); }
+.toast p { margin-top: 2px; color: var(--muted); font-size: 13px; }
+.toast-close { position: absolute; top: 8px; right: 8px; border: 0; background: none; box-shadow: none; color: var(--muted); padding: 2px 6px; }
+@keyframes toast-in { from { transform: translateY(8px); opacity: 0; } }
+
 /* Status line */
 .status { padding: 9px 14px; border-radius: 8px; background: var(--accent-soft); color: var(--text); }
 .status:empty { display: none; }
