@@ -9,7 +9,7 @@ export async function storageView(root: HTMLElement): Promise<void> {
   root.innerHTML = `<section>
     <header class="page-head">
       <div><h1>Storage</h1><p class="subtitle">Find space you can free up. Scanning never deletes anything: you pick what to remove, and you confirm it before anything changes.</p></div>
-      <div class="toolbar"><button id="cancel" hidden disabled>Cancel</button><button id="clean" disabled>Remove selected</button><button class="primary" id="scan">Scan disk</button></div>
+      <div class="toolbar"><button id="cancel" hidden disabled>Cancel</button><button class="primary" id="scan">Scan disk</button></div>
     </header>
     <div class="card usage" id="volume"><span class="hint">Loading volume…</span></div>
     <div class="card intro" id="intro">
@@ -23,6 +23,7 @@ export async function storageView(root: HTMLElement): Promise<void> {
     </div>
     <p class="status" id="status"></p>
     <div id="results"></div>
+    <div class="action-bar" id="action-bar" hidden><span id="selection">Nothing selected yet. Tick items above.</span><button id="clean" disabled>Remove selected</button></div>
     <details class="card" id="settings"></details>
   </section>`;
   await settingsPanel(root.querySelector<HTMLDetailsElement>("#settings")!);
@@ -103,10 +104,15 @@ export function render(root: HTMLElement, scan: Scan): void {
     const selected = selectedItems();
     clean.disabled = selected.length === 0;
     clean.className = selected.length ? "primary" : "";
-    clean.textContent = selected.length ? `Remove ${plural(selected.length, "item")} · ${bytes(selected.reduce((sum, item) => sum + item.sizeBytes, 0))}` : "Remove selected";
+    const total = bytes(selected.reduce((sum, item) => sum + item.sizeBytes, 0));
+    clean.textContent = selected.length ? `Remove ${total}…` : "Remove selected";
+    const summary = root.querySelector("#selection");
+    if (summary) summary.textContent = selected.length ? `${plural(selected.length, "item")} selected · ${total}` : "Nothing selected yet. Tick items above.";
   };
   results.replaceChildren(...Object.entries(groups).map(([category, items]) => group(category, items, updateClean)));
   updateClean();
+  const bar = root.querySelector<HTMLElement>("#action-bar");
+  if (bar) bar.hidden = false;
   clean.onclick = async () => {
     const selected = selectedItems();
     try {

@@ -44,6 +44,7 @@ fn rule(id: &str, category: Category, kind: RuleKind) -> Rule {
         guidance: None,
         process_names: vec![],
         permanent_only: false,
+        labels: vec![],
         outputs: vec![],
     }
 }

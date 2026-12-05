@@ -13,7 +13,7 @@ use crate::model::{
     now_ms,
 };
 use crate::platform::Platform;
-use crate::rules::expand_paths;
+use crate::rules::{expand_labeled_paths, expand_paths};
 use crate::tools::{NoTools, ToolProvider};
 
 static NEXT_SCAN: AtomicU64 = AtomicU64::new(1);
@@ -154,8 +154,8 @@ pub fn scan_with_tools(
                 }
             }
             RuleKind::Dir | RuleKind::DirContents | RuleKind::Children => {
-                for path in expand_paths(rule, platform) {
-                    scan_path(rule, &path, &mut session, cancel);
+                for (path, label) in expand_labeled_paths(rule, platform) {
+                    scan_path(rule, &path, &label, &mut session, cancel);
                 }
             }
             RuleKind::ProjectOutputs => {
@@ -264,7 +264,13 @@ pub fn scan_with_tools(
     session.finished_at = Some(now_ms());
     session
 }
-fn scan_path(rule: &Rule, path: &Path, session: &mut ScanSession, cancel: &AtomicBool) {
+fn scan_path(
+    rule: &Rule,
+    path: &Path,
+    label: &str,
+    session: &mut ScanSession,
+    cancel: &AtomicBool,
+) {
     if !path.exists() {
         return;
     }
@@ -282,7 +288,7 @@ fn scan_path(rule: &Rule, path: &Path, session: &mut ScanSession, cancel: &Atomi
                 path: path.to_path_buf(),
                 contents_only: matches!(rule.kind, RuleKind::DirContents),
             },
-            rule.name.clone(),
+            label.to_string(),
             size,
             last_modified_ms(path).ok().flatten(),
         )),
@@ -308,12 +314,14 @@ fn scan_children(rule: &Rule, directory: &Path, session: &mut ScanSession, cance
         if cancel.load(Ordering::Relaxed) {
             return;
         }
+        let label = format!("{} · {}", rule.name, entry.file_name().to_string_lossy());
         scan_path(
             &Rule {
                 kind: RuleKind::Dir,
                 ..rule.clone()
             },
             &entry.path(),
+            &label,
             session,
             cancel,
         );

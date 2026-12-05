@@ -71,6 +71,9 @@ pub struct Rule {
     pub kind: RuleKind,
     #[serde(default)]
     pub paths: Vec<String>,
+    /// Optional display name per entry in `paths` (same order), shown as "name · label".
+    #[serde(default)]
+    pub labels: Vec<String>,
     #[serde(default)]
     pub regenerable: bool,
     #[serde(default)]

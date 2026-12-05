@@ -45,6 +45,7 @@ fn session(platform: &TestPlatform) -> ScanSession {
         guidance: None,
         process_names: vec![],
         permanent_only: false,
+        labels: vec![],
         outputs: vec![],
     };
     scan(
@@ -127,6 +128,7 @@ fn dir_contents_skips_a_protected_child_and_continues_with_safe_siblings() {
             guidance: None,
             process_names: vec![],
             permanent_only: false,
+            labels: vec![],
             outputs: vec![],
         }],
         &NoContainers,

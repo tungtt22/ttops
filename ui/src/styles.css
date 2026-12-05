@@ -120,6 +120,10 @@ label.item:hover { background: var(--surface-2); }
 .steps li::before { content: counter(step); flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-weight: 700; font-size: 12px; display: inline-flex; align-items: center; justify-content: center; }
 button.large { padding: 9px 20px; font-size: 14px; font-weight: 600; }
 
+/* Sticky action bar */
+.action-bar { position: sticky; bottom: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 -4px 16px rgb(0 0 0 / 8%); }
+.action-bar span { font-weight: 600; }
+
 /* Status line */
 .status { padding: 9px 14px; border-radius: 8px; background: var(--accent-soft); color: var(--text); }
 .status:empty { display: none; }

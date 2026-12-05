@@ -45,6 +45,7 @@ fn path_rule(kind: RuleKind, path: String) -> Rule {
         guidance: None,
         process_names: vec![],
         permanent_only: false,
+        labels: vec![],
         outputs: vec![],
     }
 }
@@ -174,4 +175,69 @@ fn cancellation_interrupts_a_large_tree_within_two_seconds() {
     let session = worker.join().unwrap();
     assert_eq!(session.status, ScanStatus::Cancelled);
     assert!(start.elapsed() < Duration::from_secs(2));
+}
+
+#[test]
+fn items_from_multi_path_and_children_rules_have_distinct_labels() {
+    let temp = tempfile::tempdir().unwrap();
+    let platform = TestPlatform::new(temp.path(), "");
+    let ollama = platform.cache_dir().join("ollama");
+    let studio = platform.cache_dir().join("studio");
+    let trash = platform.cache_dir().join("bin");
+    for dir in [&ollama, &studio, &trash] {
+        std::fs::create_dir_all(dir).unwrap();
+    }
+    std::fs::write(ollama.join("m"), b"a").unwrap();
+    std::fs::write(studio.join("m"), b"b").unwrap();
+    std::fs::write(trash.join("old.dmg"), b"c").unwrap();
+    std::fs::write(trash.join("notes.pdf"), b"d").unwrap();
+
+    let mut models = path_rule(RuleKind::Dir, ollama.to_string_lossy().into_owned());
+    models.id = "models".into();
+    models.name = "Local AI models".into();
+    models.paths.push(studio.to_string_lossy().into_owned());
+    models.labels = vec!["Ollama".into(), "LM Studio".into()];
+    let mut bin = path_rule(RuleKind::Children, trash.to_string_lossy().into_owned());
+    bin.id = "bin".into();
+    bin.name = "Trash".into();
+
+    let session = scan(
+        &platform,
+        &[models, bin],
+        &NoContainers,
+        &AtomicBool::new(false),
+        &NoopProgress,
+    );
+    let mut labels: Vec<_> = session
+        .items
+        .iter()
+        .map(|item| item.label.as_str())
+        .collect();
+    labels.sort();
+    assert_eq!(
+        labels,
+        [
+            "Local AI models · LM Studio",
+            "Local AI models · Ollama",
+            "Trash · notes.pdf",
+            "Trash · old.dmg"
+        ]
+    );
+}
+
+#[test]
+fn single_path_rules_keep_the_plain_rule_name() {
+    let temp = tempfile::tempdir().unwrap();
+    let platform = TestPlatform::new(temp.path(), "");
+    let dir = platform.cache_dir().join("npm");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("x"), b"a").unwrap();
+    let session = scan(
+        &platform,
+        &[path_rule(RuleKind::Dir, dir.to_string_lossy().into_owned())],
+        &NoContainers,
+        &AtomicBool::new(false),
+        &NoopProgress,
+    );
+    assert_eq!(session.items[0].label, "Cache");
 }
