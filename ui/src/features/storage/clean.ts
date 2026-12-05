@@ -30,7 +30,7 @@ export interface CleanupDialogParts {
 }
 
 /** Uninstall dialog state: whether app data is removed too. */
-export interface UninstallChoice { removeAppData: boolean; leftoverCount: number; }
+export interface UninstallChoice { removeAppData: boolean; leftoverCount: number; openApps: string[]; }
 
 /**
  * Builds the preview body with DOM nodes only. Labels, paths and refusal reasons
@@ -66,6 +66,14 @@ export function buildCleanupDialog(preview: Preview, selected: ScanItem[], allow
   }
 
   let appDataInput: HTMLInputElement | undefined;
+  if (uninstall?.openApps.length) {
+    const names = uninstall.openApps;
+    const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+    const one = names.length === 1;
+    const warn = el("p", `${list} ${one ? "is" : "are"} open. TTops will quit ${one ? "it" : "them"} first. Save your work in ${one ? "it" : "them"} before you continue.`);
+    warn.className = "dialog-warn";
+    nodes.push(warn);
+  }
   if (uninstall) {
     const option = checkboxLabel(`Also delete app data: caches, settings and logs (${uninstall.leftoverCount} ${uninstall.leftoverCount === 1 ? "item" : "items"})`);
     option.input.id = "app-data";
@@ -136,10 +144,14 @@ export async function confirmCleanup(scanId: string, selected: ScanItem[], optio
   let permanentChosen = false;
   // App data is kept unless the user opts in for this uninstall.
   const uninstall: UninstallChoice | undefined = options.uninstall
-    ? { removeAppData: false, leftoverCount: selected.reduce((sum, item) => sum + Math.max(0, item.details.length - 1), 0) }
+    ? {
+      removeAppData: false,
+      leftoverCount: selected.reduce((sum, item) => sum + Math.max(0, item.details.length - 1), 0),
+      openApps: selected.filter((item) => item.guidance?.startsWith("Open now")).map((item) => item.label),
+    }
     : undefined;
   const ids = selected.map((item) => item.id);
-  let preview = await api.preview(scanId, ids, permanentChosen, uninstall?.removeAppData ?? false);
+  let preview = await api.preview(scanId, ids, permanentChosen, uninstall?.removeAppData ?? false, Boolean(uninstall));
   const dialog = el("dialog");
   dialog.className = "dialog";
   let ackInput!: HTMLInputElement;
@@ -149,12 +161,12 @@ export async function confirmCleanup(scanId: string, selected: ScanItem[], optio
     ackInput = parts.ackInput;
     const appData = parts.appDataInput;
     if (appData && uninstall) {
-      appData.onchange = async () => { uninstall.removeAppData = appData.checked; preview = await api.preview(scanId, ids, permanentChosen, uninstall.removeAppData); render(); };
+      appData.onchange = async () => { uninstall.removeAppData = appData.checked; preview = await api.preview(scanId, ids, permanentChosen, uninstall.removeAppData, true); render(); };
     }
     const permanent = parts.permanentInput;
     if (permanent) {
       // A new preview is requested so the backend decides each item's action.
-      permanent.onchange = async () => { permanentChosen = permanent.checked; preview = await api.preview(scanId, ids, permanentChosen, uninstall?.removeAppData ?? false); render(); };
+      permanent.onchange = async () => { permanentChosen = permanent.checked; preview = await api.preview(scanId, ids, permanentChosen, uninstall?.removeAppData ?? false, Boolean(uninstall)); render(); };
     }
   };
   render();

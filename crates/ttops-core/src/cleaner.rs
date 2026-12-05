@@ -24,7 +24,12 @@ pub struct PreviewOptions {
     pub permanent: bool,
     /// Uninstalls also delete the app's data (caches, preferences, containers, logs).
     pub remove_app_data: bool,
+    /// Uninstalls quit an open app first instead of refusing it.
+    pub quit_running: bool,
 }
+
+/// How long an uninstall waits for an app to quit before skipping it.
+const DEFAULT_QUIT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);
 
 #[derive(Debug, thiserror::Error)]
 pub enum CleanerError {
@@ -45,6 +50,9 @@ pub struct Cleaner {
     audit: AuditLog,
     previews: HashMap<String, CleanupPreview>,
     used: HashSet<String>,
+    /// Previews whose uninstalls may quit open apps.
+    quit_allowed: HashSet<String>,
+    quit_timeout: std::time::Duration,
 }
 impl Cleaner {
     pub fn new(
@@ -59,11 +67,17 @@ impl Cleaner {
             audit,
             previews: HashMap::new(),
             used: HashSet::new(),
+            quit_allowed: HashSet::new(),
+            quit_timeout: DEFAULT_QUIT_TIMEOUT,
         }
     }
     /// Uses `tools` for external tool cleanups (Homebrew).
     pub fn with_tools(mut self, tools: Arc<dyn ToolProvider>) -> Self {
         self.tools = tools;
+        self
+    }
+    pub fn with_quit_timeout(mut self, timeout: std::time::Duration) -> Self {
+        self.quit_timeout = timeout;
         self
     }
     pub fn preview(
@@ -78,6 +92,7 @@ impl Cleaner {
             PreviewOptions {
                 permanent,
                 remove_app_data: true,
+                quit_running: false,
             },
         )
     }
@@ -131,7 +146,7 @@ impl Cleaner {
             } = &item.target
             {
                 if crate::apps::is_builtin_apple(bundle_id, path)
-                    || crate::apps::is_running(executable, &running)
+                    || (!options.quit_running && crate::apps::is_running(executable, &running))
                 {
                     refused.push(Refusal {
                         item_id: item.id.clone(),
@@ -199,6 +214,9 @@ impl Cleaner {
             items,
             refused,
         };
+        if options.quit_running {
+            self.quit_allowed.insert(preview.id.clone());
+        }
         self.previews.insert(preview.id.clone(), preview.clone());
         preview
     }
@@ -242,8 +260,9 @@ impl Cleaner {
             freed_bytes: 0,
         };
         self.audit.run_started(&run)?;
+        let quit = self.quit_allowed.contains(&run.preview_id);
         for item in &run.items {
-            for result in self.execute(item) {
+            for result in self.execute(item, quit) {
                 if matches!(result.outcome, Outcome::Succeeded) {
                     run.freed_bytes += result.size_bytes;
                 }
@@ -258,7 +277,7 @@ impl Cleaner {
         self.audit.run_finished(&run.id, run.freed_bytes)?;
         Ok(run)
     }
-    fn execute(&self, item: &PreviewItem) -> Vec<ItemResult> {
+    fn execute(&self, item: &PreviewItem, quit: bool) -> Vec<ItemResult> {
         let fail = |reason, message| ItemResult {
             item_id: item.item_id.clone(),
             label: item.label.clone(),
@@ -315,7 +334,7 @@ impl Cleaner {
                 bundle_id,
                 executable,
                 leftovers,
-            } => self.uninstall(item, path, bundle_id, executable, leftovers),
+            } => self.uninstall(item, path, bundle_id, executable, leftovers, quit),
             Target::Tool { command } => match self.tools.run(*command) {
                 Ok(()) => vec![success(item)],
                 Err(error) => vec![fail(SkipReason::Failed, Some(error))],
@@ -325,6 +344,20 @@ impl Cleaner {
                 Err(error) => vec![fail(SkipReason::InUse, Some(error))],
             },
             Target::None => vec![fail(SkipReason::Failed, Some("review only".into()))],
+        }
+    }
+
+    /// Polls until the app's process is gone or the quit timeout passes.
+    fn wait_until_quit(&self, executable: &str) -> bool {
+        let deadline = std::time::Instant::now() + self.quit_timeout;
+        loop {
+            if !crate::apps::is_running(executable, &self.platform.running_processes()) {
+                return true;
+            }
+            if std::time::Instant::now() >= deadline {
+                return false;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
         }
     }
 
@@ -339,6 +372,7 @@ impl Cleaner {
         bundle_id: &str,
         executable: &str,
         leftovers: &[std::path::PathBuf],
+        quit: bool,
     ) -> Vec<ItemResult> {
         let result = |label: String, size_bytes, reason: Option<SkipReason>, message| ItemResult {
             item_id: item.item_id.clone(),
@@ -361,12 +395,23 @@ impl Cleaner {
             )];
         }
         if crate::apps::is_running(executable, &self.platform.running_processes()) {
-            return vec![result(
-                item.label.clone(),
-                0,
-                Some(SkipReason::InUse),
-                Some("quit the app first".into()),
-            )];
+            let message = if !quit {
+                "quit the app first".to_owned()
+            } else if let Err(error) = self.platform.quit_app(bundle_id) {
+                format!("could not ask the app to quit: {error}")
+            } else if self.wait_until_quit(executable) {
+                String::new()
+            } else {
+                "the app did not quit; it may be waiting for you to save your work".to_owned()
+            };
+            if !message.is_empty() {
+                return vec![result(
+                    item.label.clone(),
+                    0,
+                    Some(SkipReason::InUse),
+                    Some(message),
+                )];
+            }
         }
         let guard = Guard::new(self.platform.as_ref());
         if crate::apps::is_builtin_apple(bundle_id, path)

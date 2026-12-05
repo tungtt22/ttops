@@ -60,10 +60,11 @@ export async function appsView(root: HTMLElement): Promise<void> {
       const leftovers = Math.max(0, item.details.length - 1);
       const meta = [single ? (leftovers ? `plus ${plural(leftovers, "related file")}` : "no related files") : "", item.guidance ?? ""].filter(Boolean).join(" · ");
       const icon = ruleIcon(item.ruleId);
-      const running = item.guidance?.startsWith("Open right now") ?? false;
-      const blocked = !item.selectable || running;
+      const running = item.guidance?.startsWith("Open now") ?? false;
+      const blocked = !item.selectable;
       const trailing = el("span", "trailing");
-      if (blocked) trailing.append(el("span", "pill warn", item.selectable ? "Open" : "Can't remove"));
+      if (blocked) trailing.append(el("span", "pill warn", "Can't remove"));
+      else if (running) trailing.append(el("span", "pill", "Open"));
       trailing.append(el("span", "item-size", bytes(item.sizeBytes)));
       const line = row("label", checkbox, item.label, meta, trailing, icon);
       if (blocked) line.classList.add("locked");

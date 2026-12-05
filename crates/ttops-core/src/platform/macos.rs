@@ -145,6 +145,34 @@ impl Platform for MacOs {
             },
         ))
     }
+    /// `quit` through Apple Events; the bundle id is passed as an argument. Responses
+    /// are ignored so an app showing a "save changes?" sheet does not block TTops.
+    fn quit_app(&self, bundle_id: &str) -> std::io::Result<()> {
+        let status = std::process::Command::new("/usr/bin/osascript")
+            .args([
+                "-e",
+                "on run argv",
+                "-e",
+                "ignoring application responses",
+                "-e",
+                "tell application id (item 1 of argv) to quit",
+                "-e",
+                "end ignoring",
+                "-e",
+                "end run",
+                bundle_id,
+            ])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()?;
+        if status.success() {
+            Ok(())
+        } else {
+            Err(std::io::Error::other(
+                "the app did not accept the quit request",
+            ))
+        }
+    }
     /// Standard macOS "choose folder" sheet; the prompt is passed as an argument.
     fn choose_folder(&self, prompt: &str) -> Option<PathBuf> {
         let output = std::process::Command::new("/usr/bin/osascript")

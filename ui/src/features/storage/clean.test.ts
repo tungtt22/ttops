@@ -59,9 +59,10 @@ describe("uninstall dialog", () => {
   });
 
   it("offers app data removal off by default and needs the acknowledgement", () => {
-    const parts = buildCleanupDialog(apps, [scanItem("a", "Zoom")], false, false, { removeAppData: false, leftoverCount: 3 });
+    const parts = buildCleanupDialog(apps, [scanItem("a", "Zoom")], false, false, { removeAppData: false, leftoverCount: 3, openApps: ["Zoom"] });
     const dialog = mount(parts);
     expect(dialog.querySelector("h2")!.textContent).toBe("Uninstall 1 app?");
+    expect(dialog.querySelector(".dialog-warn")!.textContent).toBe("Zoom is open. TTops will quit it first. Save your work in it before you continue.");
     expect(parts.appDataInput!.checked).toBe(false);
     expect(parts.permanentInput).toBeUndefined();
     const confirm = dialog.querySelector<HTMLButtonElement>('button[value="confirm"]')!;

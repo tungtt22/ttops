@@ -5,7 +5,8 @@ Sync Impact Report (1.3.0, 2026-12-05)
   2026-12-05): uninstall is now a permanent delete behind a per-uninstall confirmation and the
   irreversible acknowledgement; app data is removed only when the user opts in for that
   uninstall; Apple apps installed from the App Store may be uninstalled; bundles the user does not
-  own are removed through the OS administrator prompt.
+  own are removed through the OS administrator prompt; an open app is asked to quit (never
+  force-killed) before it is uninstalled, after the confirmation names it.
 - Deferred TODOs: none
 
 Previous report (1.2.0, 2026-11-27):
@@ -47,8 +48,9 @@ TTops deletes user data, so every destructive path is designed to fail safe.
 - App Uninstaller exception (owner-approved 2026-11-27): only the App Uninstaller feature may
   remove an application bundle, and only when the bundle is a direct child of a platform-declared
   applications folder, is not a built-in Apple app (Apple apps installed from the App Store,
-  identified by their App Store receipt, are allowed), is not running, and was selected
-  individually. Uninstall is a permanent delete (owner-approved 2026-12-05): every uninstall MUST
+  identified by their App Store receipt, are allowed), and was selected individually. An app
+  that is open MUST be named in the confirmation and asked to quit the normal way (never
+  force-killed); if it has not quit within a short timeout it MUST be skipped and left untouched. Uninstall is a permanent delete (owner-approved 2026-12-05): every uninstall MUST
   show a confirmation preview and require the irreversible acknowledgement; the app's leftovers
   (caches, preferences, containers, logs) MUST be removed only when the user opts in for that
   uninstall; a bundle the user does not fully own MUST be removed through the OS administrator

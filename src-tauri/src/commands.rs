@@ -272,6 +272,7 @@ pub fn preview_cleanup(
     item_ids: Vec<String>,
     permanent: bool,
     remove_app_data: Option<bool>,
+    quit_running: Option<bool>,
     state: State<'_, AppState>,
 ) -> Result<CleanupPreview, String> {
     let scan = state.scans.get(&scan_id)?;
@@ -282,6 +283,7 @@ pub fn preview_cleanup(
             permanent,
             // Uninstalls keep app data unless the user ticks the option.
             remove_app_data: remove_app_data.unwrap_or(false),
+            quit_running: quit_running.unwrap_or(false),
         },
     ))
 }

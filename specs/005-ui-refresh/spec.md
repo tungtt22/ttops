@@ -16,7 +16,10 @@ selection and scan progress.
    uninstalled; built-in Apple apps (no receipt, e.g. Safari) stay blocked.
 3. Large-file and duplicate scans must never offer version-control metadata or app databases.
 4. Trash is shown as a single "Empty Trash" row.
-5. Constitution amended to 1.3.0 for decision 1 and 2.
+5. Open apps are quit before they are uninstalled (owner request, 2026-12-05): the confirmation
+   names them, TTops sends the normal Quit request (never force-kills) and skips an app that has
+   not quit within 15 seconds, for example because it is waiting for the user to save.
+6. Constitution amended to 1.3.0 for decisions 1, 2 and 5.
 
 ## User Scenarios & Testing
 
@@ -56,6 +59,12 @@ selection and scan progress.
 - **FR-009** Permanent removal of a bundle not fully owned by the user uses the OS administrator
   prompt (`osascript … with administrator privileges`, path passed as an argument), decided
   before any file is touched.
+- **FR-011** `preview_cleanup.quitRunning` (Apps sends true) lets an uninstall quit an open app via
+  `Platform::quit_app` (Apple Events, bundle id as an argument, responses ignored) and wait for
+  its process to exit; on timeout the item is skipped as `inUse` with an explanation.
+- **FR-012** The UI uses the exact serialised enum values (`permanent`, `skipped`, `cancelled`,
+  `appNotRemovable`, ...), pinned by a Rust contract test; cleanup shows progress and a
+  completion notification, and removed items leave the list.
 - **FR-010** The app ships a real icon (`src-tauri/icons/source/icon.svg` → generated set).
 
 ## Success Criteria

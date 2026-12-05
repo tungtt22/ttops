@@ -223,6 +223,7 @@ fn uninstall_deletes_bundle_and_app_data_permanently_after_acknowledgement() {
         PreviewOptions {
             permanent: false,
             remove_app_data: true,
+            quit_running: false,
         },
     );
     assert_eq!(preview.items[0].action, Action::Permanent);
@@ -239,6 +240,7 @@ fn uninstall_deletes_bundle_and_app_data_permanently_after_acknowledgement() {
         PreviewOptions {
             permanent: false,
             remove_app_data: true,
+            quit_running: false,
         },
     );
     let run = cleaner.run(&preview.id, true).unwrap();
@@ -278,6 +280,7 @@ fn uninstall_can_keep_app_data() {
         PreviewOptions {
             permanent: false,
             remove_app_data: false,
+            quit_running: false,
         },
     );
     assert_eq!(
@@ -322,6 +325,7 @@ fn apple_apps_from_the_app_store_can_be_uninstalled() {
         PreviewOptions {
             permanent: false,
             remove_app_data: true,
+            quit_running: false,
         },
     );
     assert_eq!(preview.items.len(), 1);

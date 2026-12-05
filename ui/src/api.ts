@@ -29,7 +29,7 @@ export const api = {
   setStartupEnabled: (label: string, enabled: boolean, acknowledged: boolean) => invoke<StartupItem>("set_startup_item_enabled", { label, enabled, acknowledged }),
   cancelScan: (scanId: string) => invoke<void>("cancel_scan", { scanId }),
   getScan: (scanId: string) => invoke<Scan>("get_scan", { scanId }),
-  preview: (scanId: string, itemIds: string[], permanent: boolean, removeAppData = false) => invoke<Preview>("preview_cleanup", { scanId, itemIds, permanent, removeAppData }),
+  preview: (scanId: string, itemIds: string[], permanent: boolean, removeAppData = false, quitRunning = false) => invoke<Preview>("preview_cleanup", { scanId, itemIds, permanent, removeAppData, quitRunning }),
   run: (previewId: string, acknowledgeIrreversible: boolean) => invoke<CleanupRun>("run_cleanup", { previewId, acknowledgeIrreversible }),
 };
 const UNITS = ["KB", "MB", "GB", "TB", "PB"];

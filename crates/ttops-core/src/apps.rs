@@ -228,7 +228,7 @@ fn app_item(
     let guidance = if apple {
         Some("Built into macOS. Apple does not allow removing it.".to_owned())
     } else if is_running(&info.executable, running) {
-        Some("Open right now. Quit it, then scan again to remove it.".to_owned())
+        Some("Open now. TTops will quit it before uninstalling.".to_owned())
     } else {
         None
     };

@@ -62,6 +62,14 @@ pub trait Platform: Send + Sync {
             "administrator removal is not available on this platform",
         ))
     }
+    /// Asks a running app to quit, like choosing Quit from its menu. Returns once the
+    /// request is sent; the app may still be closing (or waiting for the user to save).
+    fn quit_app(&self, _bundle_id: &str) -> std::io::Result<()> {
+        Err(std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
+            "quitting apps is not available on this platform",
+        ))
+    }
     /// Shows the OS folder picker; `None` when cancelled or unsupported.
     fn choose_folder(&self, _prompt: &str) -> Option<PathBuf> {
         None

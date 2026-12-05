@@ -11,5 +11,7 @@
 - [x] T009 Permanent uninstall, app-data option, App Store Apple apps (`c81e234`)
 - [x] T010 Scan folder chips/suggestions/picker and scan progress (`efaff81`)
 - [x] T011 Constitution 1.3.0, spec 002 superseded note, this spec
+- [x] T014 Fix enum wire values in the UI; cleanup progress + completion notification (`5694d92`, `d598a3a`)
+- [x] T015 Quit open apps before uninstalling
 - [ ] T012 Owner: manual check of the folder picker, administrator prompt and a real uninstall
 - [ ] T013 Tech Lead exact-head review; Tester verification
