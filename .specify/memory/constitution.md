@@ -1,5 +1,14 @@
 <!--
-Sync Impact Report (1.2.0, 2026-11-27)
+Sync Impact Report (1.3.0, 2026-12-05)
+- Version change: 1.2.0 → 1.3.0 (MINOR: materially changed guidance)
+- Modified principles: I. Safety-First Cleanup — App Uninstaller exception (owner-approved
+  2026-12-05): uninstall is now a permanent delete behind a per-uninstall confirmation and the
+  irreversible acknowledgement; app data is removed only when the user opts in for that
+  uninstall; Apple apps installed from the App Store may be uninstalled; bundles the user does not
+  own are removed through the OS administrator prompt.
+- Deferred TODOs: none
+
+Previous report (1.2.0, 2026-11-27):
 - Version change: 1.1.0 → 1.2.0 (MINOR: materially expanded guidance)
 - Modified principles: I. Safety-First Cleanup — added a narrow, owner-approved App Uninstaller
   exception for application bundles; added rules for external tool cleanups (Homebrew, Docker)
@@ -37,10 +46,15 @@ TTops deletes user data, so every destructive path is designed to fail safe.
   selected for cleanup by default; they are only cleaned when the user selects individual items.
 - App Uninstaller exception (owner-approved 2026-11-27): only the App Uninstaller feature may
   remove an application bundle, and only when the bundle is a direct child of a platform-declared
-  applications folder, is not an Apple system app, is not running, and was selected individually.
-  An uninstall MUST always move the bundle and its leftovers to the Trash (never permanent), and
-  every leftover MUST still pass the protected-path guard. Every other feature MUST keep refusing
-  application bundles.
+  applications folder, is not a built-in Apple app (Apple apps installed from the App Store,
+  identified by their App Store receipt, are allowed), is not running, and was selected
+  individually. Uninstall is a permanent delete (owner-approved 2026-12-05): every uninstall MUST
+  show a confirmation preview and require the irreversible acknowledgement; the app's leftovers
+  (caches, preferences, containers, logs) MUST be removed only when the user opts in for that
+  uninstall; a bundle the user does not fully own MUST be removed through the OS administrator
+  prompt, decided before any file is touched; every leftover MUST still pass the protected-path
+  guard, and every uninstall MUST be audited. Every other feature MUST keep refusing application
+  bundles.
 - External tool cleanups (for example `brew cleanup`, `brew autoremove`, container prune) bypass
   the Trash. They MUST show a dry-run preview, MUST be treated as permanent (irreversible
   acknowledgement required, never preselected), and MUST be audited.
@@ -128,4 +142,4 @@ confirmation, and preserving locally built artefacts prevent irreversible loss.
   and records the change in the Sync Impact Report.
 - Reviewers MUST verify Principle I and IV compliance on every change touching cleanup code.
 
-**Version**: 1.2.0 | **Ratified**: 2026-11-22 | **Last Amended**: 2026-11-27
+**Version**: 1.3.0 | **Ratified**: 2026-11-22 | **Last Amended**: 2026-12-05

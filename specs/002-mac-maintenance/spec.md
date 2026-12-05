@@ -1,5 +1,8 @@
 # Feature Specification: Mac Maintenance Toolkit
 
+> **Superseded in part (2026-12-05):** uninstall behaviour (Trash only, Apple apps refused) was
+> changed by owner decision; see `specs/005-ui-refresh/spec.md` and constitution 1.3.0.
+
 **Feature Branch**: `002-mac-maintenance` (stacked on `001-storage-bc`)
 **Created**: 2026-11-27
 **Status**: Draft
