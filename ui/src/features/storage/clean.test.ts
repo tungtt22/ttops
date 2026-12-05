@@ -51,3 +51,23 @@ describe("cleanup preview dialog", () => {
     expect(confirm.disabled).toBe(true);
   });
 });
+
+describe("uninstall dialog", () => {
+  const apps = preview({
+    requiresIrreversibleAck: true, refused: [],
+    items: [{ itemId: "a", label: "Zoom", sizeBytes: 10, action: "Permanent", details: ["/Applications/Zoom.app"] }],
+  });
+
+  it("offers app data removal off by default and needs the acknowledgement", () => {
+    const parts = buildCleanupDialog(apps, [scanItem("a", "Zoom")], false, false, { removeAppData: false, leftoverCount: 3 });
+    const dialog = mount(parts);
+    expect(dialog.querySelector("h2")!.textContent).toBe("Uninstall 1 app?");
+    expect(parts.appDataInput!.checked).toBe(false);
+    expect(parts.permanentInput).toBeUndefined();
+    const confirm = dialog.querySelector<HTMLButtonElement>('button[value="confirm"]')!;
+    expect(confirm.textContent).toBe("Uninstall for good");
+    expect(confirm.disabled).toBe(true);
+    parts.ackInput.checked = true; parts.ackInput.dispatchEvent(new Event("change"));
+    expect(confirm.disabled).toBe(false);
+  });
+});

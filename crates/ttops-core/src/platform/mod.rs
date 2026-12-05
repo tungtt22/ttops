@@ -54,6 +54,14 @@ pub trait Platform: Send + Sync {
     fn read_plist(&self, _path: &Path) -> Option<serde_json::Value> {
         None
     }
+    /// Deletes `path` with administrator rights after the OS asks the user for
+    /// their password. Used only for app bundles the user does not own.
+    fn remove_with_admin_rights(&self, _path: &Path) -> std::io::Result<()> {
+        Err(std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
+            "administrator removal is not available on this platform",
+        ))
+    }
     /// PNG bytes of an `.icns` file scaled to `size` pixels, if the platform can render it.
     fn render_icon_png(&self, _icns: &Path, _size: u32) -> Option<Vec<u8>> {
         None

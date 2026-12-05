@@ -25,15 +25,19 @@ const REFUSALS: Record<string, string> = {
 export interface CleanupDialogParts {
   nodes: Node[];
   permanentInput?: HTMLInputElement;
+  appDataInput?: HTMLInputElement;
   ackInput: HTMLInputElement;
 }
+
+/** Uninstall dialog state: whether app data is removed too. */
+export interface UninstallChoice { removeAppData: boolean; leftoverCount: number; }
 
 /**
  * Builds the preview body with DOM nodes only. Labels, paths and refusal reasons
  * come from the filesystem or backend, so they are set through `textContent`
  * and never parsed as HTML.
  */
-export function buildCleanupDialog(preview: Preview, selected: ScanItem[], allowPermanent: boolean, permanentChosen: boolean): CleanupDialogParts {
+export function buildCleanupDialog(preview: Preview, selected: ScanItem[], allowPermanent: boolean, permanentChosen: boolean, uninstall?: UninstallChoice): CleanupDialogParts {
   const list = el("ul");
   for (const item of preview.items) {
     const entry = el("li", `${item.label} · ${bytes(item.sizeBytes)} · `);
@@ -52,10 +56,23 @@ export function buildCleanupDialog(preview: Preview, selected: ScanItem[], allow
     list.append(entry);
   }
 
-  const nodes: Node[] = [el("h2", "Check before removing"), el("p", `${preview.items.length} ${preview.items.length === 1 ? "item" : "items"} will be removed, freeing ${bytes(preview.totalBytes)}. Nothing happens until you confirm.`), list];
+  const count = `${preview.items.length} ${preview.items.length === 1 ? (uninstall ? "app" : "item") : (uninstall ? "apps" : "items")}`;
+  const nodes: Node[] = uninstall
+    ? [el("h2", `Uninstall ${count}?`), el("p", `The ${preview.items.length === 1 ? "app is" : "apps are"} deleted for good, freeing ${bytes(preview.totalBytes)}. Apps from the App Store may ask for your Mac password.`), list]
+    : [el("h2", "Check before removing"), el("p", `${count} will be removed, freeing ${bytes(preview.totalBytes)}. Nothing happens until you confirm.`), list];
   if (preview.refused.length) {
     const reasons = preview.refused.map((r) => `${selected.find((s) => s.id === r.itemId)?.label ?? r.itemId} (${REFUSALS[r.reason] ?? r.reason})`).join("; ");
     nodes.push(el("p", `Left out to keep your Mac safe (${preview.refused.length}): ${reasons}`));
+  }
+
+  let appDataInput: HTMLInputElement | undefined;
+  if (uninstall) {
+    const option = checkboxLabel(`Also delete app data: caches, settings and logs (${uninstall.leftoverCount} ${uninstall.leftoverCount === 1 ? "item" : "items"})`);
+    option.input.id = "app-data";
+    option.input.checked = uninstall.removeAppData;
+    option.input.disabled = uninstall.leftoverCount === 0;
+    appDataInput = option.input;
+    nodes.push(option.label);
   }
 
   let permanentInput: HTMLInputElement | undefined;
@@ -67,7 +84,7 @@ export function buildCleanupDialog(preview: Preview, selected: ScanItem[], allow
     nodes.push(option.label);
   }
 
-  const ack = checkboxLabel("I understand these files cannot be recovered");
+  const ack = checkboxLabel(uninstall ? "I understand these apps cannot be recovered" : "I understand these files cannot be recovered");
   ack.label.id = "ack";
   ack.label.hidden = !preview.requiresIrreversibleAck;
   nodes.push(ack.label);
@@ -77,33 +94,44 @@ export function buildCleanupDialog(preview: Preview, selected: ScanItem[], allow
   const cancel = el("button", "Cancel");
   cancel.value = "cancel";
   const permanentRun = preview.items.some((item) => item.action === "Permanent");
-  const confirm = el("button", permanentRun ? "Delete for good" : "Move to Trash");
+  const confirm = el("button", uninstall ? "Uninstall for good" : permanentRun ? "Delete for good" : "Move to Trash");
   confirm.className = permanentRun ? "danger" : "primary";
   confirm.value = "confirm";
-  confirm.disabled = preview.items.length === 0;
+  const sync = () => { confirm.disabled = preview.items.length === 0 || (preview.requiresIrreversibleAck && !ack.input.checked); };
+  ack.input.addEventListener("change", sync);
+  sync();
   form.append(cancel, confirm);
   nodes.push(form);
 
-  return { nodes, permanentInput, ackInput: ack.input };
+  return { nodes, permanentInput, appDataInput, ackInput: ack.input };
 }
 
 /** Preview → confirm → run. The backend preview is authoritative: it shows every
  *  item with its action, refusals, and whether an irreversible acknowledgement is needed. */
-export async function confirmCleanup(scanId: string, selected: ScanItem[], options: { allowPermanent?: boolean } = {}): Promise<CleanupRun | undefined> {
+export async function confirmCleanup(scanId: string, selected: ScanItem[], options: { allowPermanent?: boolean; uninstall?: boolean } = {}): Promise<CleanupRun | undefined> {
   const allowPermanent = options.allowPermanent ?? true;
   let permanentChosen = false;
-  let preview = await api.preview(scanId, selected.map((item) => item.id), permanentChosen);
+  // App data is kept unless the user opts in for this uninstall.
+  const uninstall: UninstallChoice | undefined = options.uninstall
+    ? { removeAppData: false, leftoverCount: selected.reduce((sum, item) => sum + Math.max(0, item.details.length - 1), 0) }
+    : undefined;
+  const ids = selected.map((item) => item.id);
+  let preview = await api.preview(scanId, ids, permanentChosen, uninstall?.removeAppData ?? false);
   const dialog = el("dialog");
   dialog.className = "dialog";
   let ackInput!: HTMLInputElement;
   const render = () => {
-    const parts = buildCleanupDialog(preview, selected, allowPermanent, permanentChosen);
+    const parts = buildCleanupDialog(preview, selected, allowPermanent, permanentChosen, uninstall);
     dialog.replaceChildren(...parts.nodes);
     ackInput = parts.ackInput;
+    const appData = parts.appDataInput;
+    if (appData && uninstall) {
+      appData.onchange = async () => { uninstall.removeAppData = appData.checked; preview = await api.preview(scanId, ids, permanentChosen, uninstall.removeAppData); render(); };
+    }
     const permanent = parts.permanentInput;
     if (permanent) {
       // A new preview is requested so the backend decides each item's action.
-      permanent.onchange = async () => { permanentChosen = permanent.checked; preview = await api.preview(scanId, selected.map((item) => item.id), permanentChosen); render(); };
+      permanent.onchange = async () => { permanentChosen = permanent.checked; preview = await api.preview(scanId, ids, permanentChosen, uninstall?.removeAppData ?? false); render(); };
     }
   };
   render();

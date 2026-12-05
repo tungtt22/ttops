@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 use ttops_core::{
     apps::scan_apps,
     audit::AuditLog,
-    cleaner::Cleaner,
+    cleaner::{Cleaner, CleanerError, PreviewOptions},
     container::{ContainerImage, ContainerProvider, StoppedContainer},
     guard::Guard,
     model::{
@@ -200,7 +200,7 @@ fn foo_plist_len() -> u64 {
 }
 
 #[test]
-fn uninstall_moves_bundle_and_leftovers_to_trash_even_when_permanent_requested() {
+fn uninstall_deletes_bundle_and_app_data_permanently_after_acknowledgement() {
     let temp = tempfile::tempdir().unwrap();
     let platform = TestPlatform::new(temp.path(), "");
     let lib = platform.library_dir().unwrap();
@@ -217,19 +217,121 @@ fn uninstall_moves_bundle_and_leftovers_to_trash_even_when_permanent_requested()
         .clone();
 
     let (mut cleaner, audit) = cleaner(platform, Arc::new(NoTools));
-    let preview = cleaner.preview(&session, &[id], true);
-    assert_eq!(preview.items[0].action, Action::Trash);
-    assert!(!preview.requires_irreversible_ack);
-    let run = cleaner.run(&preview.id, false).unwrap();
+    let preview = cleaner.preview_with(
+        &session,
+        std::slice::from_ref(&id),
+        PreviewOptions {
+            permanent: false,
+            remove_app_data: true,
+        },
+    );
+    assert_eq!(preview.items[0].action, Action::Permanent);
+    assert!(preview.requires_irreversible_ack);
+    assert!(matches!(
+        cleaner.run(&preview.id, false),
+        Err(CleanerError::AckRequired)
+    ));
+    assert!(app.exists(), "nothing happens without the acknowledgement");
 
+    let preview = cleaner.preview_with(
+        &session,
+        &[id],
+        PreviewOptions {
+            permanent: false,
+            remove_app_data: true,
+        },
+    );
+    let run = cleaner.run(&preview.id, true).unwrap();
     assert!(
         run.results.iter().all(|r| r.outcome == Outcome::Succeeded),
         "{:?}",
         run.results
     );
     assert!(!app.exists() && !lib.join("Caches/com.example.foo").exists());
-    assert!(trash.join("Foo.app").exists() && trash.join("com.example.foo").exists());
+    assert!(
+        !trash.join("Foo.app").exists(),
+        "uninstall does not use the Trash"
+    );
     assert!(std::fs::read_to_string(audit).unwrap().contains("Foo.app"));
+}
+
+#[test]
+fn uninstall_can_keep_app_data() {
+    let temp = tempfile::tempdir().unwrap();
+    let platform = TestPlatform::new(temp.path(), "");
+    let lib = platform.library_dir().unwrap();
+    let app = make_app(&platform, "Foo.app", "com.example.foo", "Foo");
+    write(&lib.join("Caches/com.example.foo/blob"), &[0; 10]);
+    let session = scan_apps(&platform, &AtomicBool::new(false));
+    let id = session
+        .items
+        .iter()
+        .find(|i| i.label == "Foo")
+        .unwrap()
+        .id
+        .clone();
+
+    let (mut cleaner, _) = cleaner(platform, Arc::new(NoTools));
+    let preview = cleaner.preview_with(
+        &session,
+        &[id],
+        PreviewOptions {
+            permanent: false,
+            remove_app_data: false,
+        },
+    );
+    assert_eq!(
+        preview.items[0].details.len(),
+        1,
+        "only the app itself is listed"
+    );
+    let run = cleaner.run(&preview.id, true).unwrap();
+    assert_eq!(run.results.len(), 1);
+    assert!(!app.exists());
+    assert!(lib.join("Caches/com.example.foo/blob").exists());
+}
+
+#[test]
+fn apple_apps_from_the_app_store_can_be_uninstalled() {
+    let temp = tempfile::tempdir().unwrap();
+    let platform = TestPlatform::new(temp.path(), "");
+    let keynote = make_app(
+        &platform,
+        "Keynote.app",
+        "com.apple.iWork.Keynote",
+        "Keynote",
+    );
+    write(&keynote.join("Contents/_MASReceipt/receipt"), b"receipt");
+    let builtin = make_app(&platform, "Safari.app", "com.apple.Safari", "Safari");
+    let session = scan_apps(&platform, &AtomicBool::new(false));
+    let item = |label: &str| {
+        session
+            .items
+            .iter()
+            .find(|i| i.label == label)
+            .unwrap()
+            .clone()
+    };
+    assert!(item("Keynote").selectable);
+    assert!(!item("Safari").selectable);
+
+    let (mut cleaner, _) = cleaner(platform, Arc::new(NoTools));
+    let preview = cleaner.preview_with(
+        &session,
+        &[item("Keynote").id, item("Safari").id],
+        PreviewOptions {
+            permanent: false,
+            remove_app_data: true,
+        },
+    );
+    assert_eq!(preview.items.len(), 1);
+    let run = cleaner.run(&preview.id, true).unwrap();
+    assert!(
+        run.results.iter().all(|r| r.outcome == Outcome::Succeeded),
+        "{:?}",
+        run.results
+    );
+    assert!(!keynote.exists() && builtin.exists());
 }
 
 #[test]
@@ -316,7 +418,7 @@ fn app_started_after_preview_is_skipped_as_in_use() {
     );
     let preview = cleaner.preview(&session, &[id], false);
     shared.lock().unwrap().processes = vec!["foo".into()];
-    let run = cleaner.run(&preview.id, false).unwrap();
+    let run = cleaner.run(&preview.id, true).unwrap();
     assert_eq!(run.results[0].reason, Some(SkipReason::InUse));
     assert!(app.exists());
 }

@@ -27,7 +27,7 @@ async function loadIcon(path: string): Promise<string | null> {
 export async function appsView(root: HTMLElement): Promise<void> {
   root.innerHTML = `<section>
     <header class="page-head">
-      <div><h1>Apps</h1><p class="subtitle">Remove apps together with the files they leave behind (caches, settings, logs). Everything goes to the Trash, so you can put it back.</p></div>
+      <div><h1>Apps</h1><p class="subtitle">Uninstall apps for good. You confirm every uninstall and choose whether to also delete each app's data (caches, settings, logs).</p></div>
       <div class="toolbar"><input id="filter" placeholder="Search apps" size="22"><button class="primary" id="scan">Find apps</button></div>
     </header>
     <p class="status" id="status"></p>
@@ -48,7 +48,7 @@ export async function appsView(root: HTMLElement): Promise<void> {
     results.replaceChildren(section("Installed apps", apps, true), section("Files left by deleted apps", orphans, false));
   };
   const section = (title: string, items: ScanItem[], single: boolean) => {
-    const action = el("button", "primary small", single ? "Uninstall" : "Move to Trash"); action.type = "button"; action.disabled = true;
+    const action = el("button", "primary small", single ? "Uninstall…" : "Move to Trash"); action.type = "button"; action.disabled = true;
     const { card: box } = card(title, String(items.length), ...(items.length ? [action] : []));
     if (!items.length) { box.append(el("p", "empty", filter.value.trim() ? "No match for your search." : "Nothing found.")); return box; }
     const boxes: [HTMLInputElement, ScanItem][] = [];
@@ -75,10 +75,10 @@ export async function appsView(root: HTMLElement): Promise<void> {
       const selected = boxes.filter(([checkbox]) => checkbox.checked).map(([, item]) => item);
       if (!selected.length || !scan) return;
       try {
-        const run = await confirmCleanup(scan.id, selected, { allowPermanent: false });
+        const run = await confirmCleanup(scan.id, selected, { allowPermanent: false, uninstall: single });
         if (!run) return;
         const skipped = run.results.filter((r) => r.outcome === "Skipped");
-        setStatus(status, `Done. Moved ${plural(run.results.length - skipped.length, "item")} to the Trash (${bytes(run.freedBytes)}).${skipped.length ? ` ${plural(skipped.length, "item")} could not be moved: ${skipped.map((r) => `${r.label} (${r.reason ?? "failed"})`).join(", ")}.` : ""} Scan again to refresh the list.`);
+        setStatus(status, `Done. ${single ? "Uninstalled" : "Moved to the Trash:"} ${plural(run.results.length - skipped.length, "item")} (${bytes(run.freedBytes)}).${skipped.length ? ` ${plural(skipped.length, "item")} could not be removed: ${skipped.map((r) => `${r.label} (${r.reason ?? "failed"})`).join(", ")}.` : ""} Scan again to refresh the list.`);
       } catch (error) { setStatus(status, String(error)); }
     };
     return box;

@@ -112,6 +112,39 @@ impl Platform for MacOs {
         }
         serde_json::from_slice(&output.stdout).ok()
     }
+    /// Shows the standard macOS administrator prompt. The path is passed as an
+    /// argument and quoted by AppleScript (`quoted form of`), never spliced into
+    /// the script text.
+    fn remove_with_admin_rights(&self, path: &Path) -> std::io::Result<()> {
+        let output = std::process::Command::new("/usr/bin/osascript")
+            .args([
+                "-e",
+                "on run argv",
+                "-e",
+                "do shell script \"/bin/rm -rf -- \" & quoted form of (item 1 of argv) with administrator privileges",
+                "-e",
+                "end run",
+            ])
+            .arg(path)
+            .output()?;
+        if output.status.success() && !path.exists() {
+            return Ok(());
+        }
+        let message = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+        let kind = if message.contains("-128") {
+            std::io::ErrorKind::Interrupted
+        } else {
+            std::io::ErrorKind::PermissionDenied
+        };
+        Err(std::io::Error::new(
+            kind,
+            if message.contains("-128") {
+                "administrator password prompt was cancelled".to_owned()
+            } else {
+                message
+            },
+        ))
+    }
     fn render_icon_png(&self, icns: &Path, size: u32) -> Option<Vec<u8>> {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let out = std::env::temp_dir().join(format!(

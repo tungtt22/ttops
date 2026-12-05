@@ -8,6 +8,7 @@ use serde::Serialize;
 use tauri::{Emitter, State};
 use ttops_core::{
     apps::scan_apps,
+    cleaner::PreviewOptions,
     guard::Guard,
     model::{CleanupPreview, CleanupRun, ScanSession, Settings, StartupItem, VolumeSummary},
     rules::load_platform_catalog,
@@ -240,14 +241,19 @@ pub fn preview_cleanup(
     scan_id: String,
     item_ids: Vec<String>,
     permanent: bool,
+    remove_app_data: Option<bool>,
     state: State<'_, AppState>,
 ) -> Result<CleanupPreview, String> {
     let scan = state.scans.get(&scan_id)?;
-    Ok(state
-        .cleaner
-        .lock()
-        .map_err(error)?
-        .preview(&scan, &item_ids, permanent))
+    Ok(state.cleaner.lock().map_err(error)?.preview_with(
+        &scan,
+        &item_ids,
+        PreviewOptions {
+            permanent,
+            // Uninstalls keep app data unless the user ticks the option.
+            remove_app_data: remove_app_data.unwrap_or(false),
+        },
+    ))
 }
 
 #[tauri::command]

@@ -145,6 +145,13 @@ pub fn scan_apps(platform: &dyn Platform, cancel: &AtomicBool) -> ScanSession {
     session
 }
 
+/// True for Apple apps that ship with macOS (no App Store receipt), such as
+/// Safari. Apple apps installed from the App Store (Keynote, Xcode, ...) carry
+/// `Contents/_MASReceipt/receipt` and can be uninstalled like any other app.
+pub fn is_builtin_apple(bundle_id: &str, app: &Path) -> bool {
+    is_apple(bundle_id) && !app.join("Contents/_MASReceipt/receipt").is_file()
+}
+
 pub fn is_apple(bundle_id: &str) -> bool {
     bundle_id.to_ascii_lowercase().starts_with("com.apple.")
 }
@@ -217,9 +224,9 @@ fn app_item(
     leftovers: Vec<PathBuf>,
     running: &[String],
 ) -> ScanItem {
-    let apple = is_apple(&info.bundle_id);
+    let apple = is_builtin_apple(&info.bundle_id, path);
     let guidance = if apple {
-        Some("Made by Apple. TTops does not remove Apple apps.".to_owned())
+        Some("Built into macOS. Apple does not allow removing it.".to_owned())
     } else if is_running(&info.executable, running) {
         Some("Open right now. Quit it, then scan again to remove it.".to_owned())
     } else {
