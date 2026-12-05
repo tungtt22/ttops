@@ -125,7 +125,7 @@ function usage(volume: { totalBytes: number; usedBytes: number; freeBytes: numbe
 export function render(root: HTMLElement, scan: Scan): void {
   const status = root.querySelector("#status")!;
   const found = scan.items.reduce((sum, item) => sum + item.sizeBytes, 0);
-  setStatus(status, scan.status === "Cancelled"
+  setStatus(status, scan.status === "cancelled"
     ? `Scan stopped early. Showing what was found so far (${bytes(found)}).`
     : `Scan finished. Found ${bytes(found)} in ${plural(scan.items.length, "item")}. Tick what you want to remove.`);
   const groups: Record<string, ScanItem[]> = { A: [], B: [], C: [] };
@@ -152,7 +152,7 @@ export function render(root: HTMLElement, scan: Scan): void {
     try {
       const run = await confirmCleanup(scan.id, selected);
       if (!run) return;
-      const skipped = run.results.filter((result) => result.outcome === "Skipped");
+      const skipped = run.results.filter((result) => result.outcome === "skipped");
       setStatus(status, `Done. Freed ${bytes(run.freedBytes)} by removing ${plural(run.results.length - skipped.length, "item")}.${skipped.length ? ` ${plural(skipped.length, "item")} could not be removed: ${skipped.map((result) => `${result.label} (${result.reason ?? "failed"})`).join(", ")}.` : ""} Scan again to refresh the list.`);
     } catch (error) { setStatus(status, String(error)); }
   };

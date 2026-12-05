@@ -77,7 +77,7 @@ export async function appsView(root: HTMLElement): Promise<void> {
       try {
         const run = await confirmCleanup(scan.id, selected, { allowPermanent: false, uninstall: single });
         if (!run) return;
-        const skipped = run.results.filter((r) => r.outcome === "Skipped");
+        const skipped = run.results.filter((r) => r.outcome === "skipped");
         setStatus(status, `Done. ${single ? "Uninstalled" : "Moved to the Trash:"} ${plural(run.results.length - skipped.length, "item")} (${bytes(run.freedBytes)}).${skipped.length ? ` ${plural(skipped.length, "item")} could not be removed: ${skipped.map((r) => `${r.label} (${r.reason ?? "failed"})`).join(", ")}.` : ""} Scan again to refresh the list.`);
       } catch (error) { setStatus(status, String(error)); }
     };

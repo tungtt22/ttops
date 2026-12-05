@@ -15,11 +15,11 @@ function checkboxLabel(text: string): { label: HTMLLabelElement; input: HTMLInpu
 }
 
 const REFUSALS: Record<string, string> = {
-  Protected: "protected system or credential location",
-  NotSelectable: "can only be reviewed, not removed",
-  KeepOneCopy: "keeping one copy of these duplicates",
-  AppNotRemovable: "app is open or made by Apple",
-  Unknown: "no longer found; scan again",
+  protected: "protected system or credential location",
+  notSelectable: "can only be reviewed, not removed",
+  keepOneCopy: "keeping one copy of these duplicates",
+  appNotRemovable: "app is open or made by Apple",
+  unknown: "no longer found; scan again",
 };
 
 export interface CleanupDialogParts {
@@ -41,7 +41,7 @@ export function buildCleanupDialog(preview: Preview, selected: ScanItem[], allow
   const list = el("ul");
   for (const item of preview.items) {
     const entry = el("li", `${item.label} · ${bytes(item.sizeBytes)} · `);
-    entry.append(el("strong", item.action === "Permanent" ? "Deleted for good" : "Moved to Trash"));
+    entry.append(el("strong", item.action === "permanent" ? "Deleted for good" : "Moved to Trash"));
     if (item.details.length) {
       const details = el("details");
       const inner = el("ul");
@@ -93,7 +93,7 @@ export function buildCleanupDialog(preview: Preview, selected: ScanItem[], allow
   form.method = "dialog";
   const cancel = el("button", "Cancel");
   cancel.value = "cancel";
-  const permanentRun = preview.items.some((item) => item.action === "Permanent");
+  const permanentRun = preview.items.some((item) => item.action === "permanent");
   const confirm = el("button", uninstall ? "Uninstall for good" : permanentRun ? "Delete for good" : "Move to Trash");
   confirm.className = permanentRun ? "danger" : "primary";
   confirm.value = "confirm";

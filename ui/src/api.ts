@@ -1,17 +1,19 @@
 import { invoke } from "@tauri-apps/api/core";
 
 export type Category = "A" | "B" | "C";
-export type Action = "Trash" | "Permanent";
+// Wire values match the Rust serde names (pinned by crates/ttops-core/tests/audit.rs).
+export type Action = "trash" | "permanent";
 export interface ScanItem { id: string; ruleId: string; category: Category; label: string; sizeBytes: number; selectable: boolean; preselected: boolean; permanentOnly: boolean; guidance?: string; projectPath?: string; projectAgeDays?: number; duplicateGroup?: string; idleDays?: number; details: string[]; }
 export interface Settings { projectRoots: string[]; largeFileThresholdBytes: number; reviewRoots: string[]; duplicateMinBytes: number; }
 export type StartupScope = "userAgent" | "systemAgent" | "systemDaemon";
 export interface StartupItem { label: string; plist: string; program?: string; scope: StartupScope; enabled: boolean; editable: boolean; }
-export interface Scan { id: string; status: "Complete" | "Cancelled" | "Failed"; items: ScanItem[]; unscanned: { path: string; reason: string }[]; }
+export interface Scan { id: string; status: "running" | "complete" | "cancelled" | "failed"; items: ScanItem[]; unscanned: { path: string; reason: string }[]; }
 export interface ScanStarted { scanId: string; }
 export interface Volume { totalBytes: number; usedBytes: number; freeBytes: number; }
 export interface PreviewItem { itemId: string; label: string; sizeBytes: number; action: Action; details: string[]; }
-export interface Preview { id: string; totalBytes: number; requiresIrreversibleAck: boolean; items: PreviewItem[]; refused: { itemId: string; reason: string }[]; }
-export interface CleanupResult { label: string; sizeBytes: number; outcome: "Succeeded" | "Skipped"; reason?: string; }
+export type RefusalReason = "protected" | "notSelectable" | "unknown" | "keepOneCopy" | "appNotRemovable";
+export interface Preview { id: string; totalBytes: number; requiresIrreversibleAck: boolean; items: PreviewItem[]; refused: { itemId: string; reason: RefusalReason | string }[]; }
+export interface CleanupResult { itemId: string; label: string; sizeBytes: number; outcome: "succeeded" | "skipped"; reason?: string; message?: string; }
 export interface CleanupRun { id: string; freedBytes: number; results: CleanupResult[]; }
 export interface CleanupProgress { runId: string; done: number; total: number; current: CleanupResult; }
 export const api = {

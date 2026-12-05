@@ -16,7 +16,7 @@ function mount(items: ScanItem[]) {
   const root = document.createElement("div");
   root.innerHTML = `<button id="clean" disabled></button><p id="status"></p><div id="results"></div>`;
   document.body.replaceChildren(root);
-  const scan: Scan = { id: "s", status: "Complete", items, unscanned: [] };
+  const scan: Scan = { id: "s", status: "complete", items, unscanned: [] };
   render(root, scan);
   const clean = root.querySelector<HTMLButtonElement>("#clean")!;
   const box = (id: string) => root.querySelector<HTMLInputElement>(`input[data-id="${id}"]`)!;
