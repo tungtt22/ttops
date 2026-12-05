@@ -12,6 +12,15 @@ export async function storageView(root: HTMLElement): Promise<void> {
       <div class="toolbar"><button id="cancel" hidden disabled>Cancel</button><button id="clean" disabled>Remove selected</button><button class="primary" id="scan">Scan disk</button></div>
     </header>
     <div class="card usage" id="volume"><span class="hint">Loading volume…</span></div>
+    <div class="card intro" id="intro">
+      <h2>How it works</h2>
+      <ol class="steps">
+        <li><strong>Scan your disk.</strong> TTops looks for files you can safely remove. Nothing is deleted.</li>
+        <li><strong>Tick what you want to remove.</strong> Results are grouped and sorted by size.</li>
+        <li><strong>Check and confirm.</strong> You see the full list first; files go to the Trash.</li>
+      </ol>
+      <div><button class="primary large" id="intro-scan" type="button">Scan disk now</button></div>
+    </div>
     <p class="status" id="status"></p>
     <div id="results"></div>
     <details class="card" id="settings"></details>
@@ -40,7 +49,10 @@ export async function storageView(root: HTMLElement): Promise<void> {
     setStatus(status, `Removing ${payload.done} of ${payload.total}: ${payload.current.label}`, payload.done < payload.total);
   });
 
+  const intro = root.querySelector<HTMLElement>("#intro")!;
+  root.querySelector<HTMLButtonElement>("#intro-scan")!.onclick = () => scanButton.click();
   scanButton.onclick = async () => {
+    intro.hidden = true;
     scanButton.disabled = true;
     setStatus(status, "Scanning your disk… Nothing is deleted during a scan.", true);
     try {

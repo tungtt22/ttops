@@ -111,6 +111,15 @@ label.item:hover { background: var(--surface-2); }
 .bar > span { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width 0.4s ease; }
 .bar.high > span { background: var(--warn); }
 
+/* Getting started */
+.intro { padding: 20px 22px; display: flex; flex-direction: column; gap: 14px; }
+.intro h2 { font-size: 16px; }
+.steps { margin: 0; padding: 0; list-style: none; counter-reset: step; display: flex; flex-direction: column; gap: 10px; }
+.steps li { counter-increment: step; display: flex; gap: 12px; align-items: baseline; color: var(--muted); }
+.steps li strong { color: var(--text); font-weight: 600; }
+.steps li::before { content: counter(step); flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-weight: 700; font-size: 12px; display: inline-flex; align-items: center; justify-content: center; }
+button.large { padding: 9px 20px; font-size: 14px; font-weight: 600; }
+
 /* Status line */
 .status { padding: 9px 14px; border-radius: 8px; background: var(--accent-soft); color: var(--text); }
 .status:empty { display: none; }

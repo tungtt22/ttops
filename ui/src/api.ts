@@ -27,4 +27,16 @@ export const api = {
   preview: (scanId: string, itemIds: string[], permanent: boolean) => invoke<Preview>("preview_cleanup", { scanId, itemIds, permanent }),
   run: (previewId: string, acknowledgeIrreversible: boolean) => invoke<CleanupRun>("run_cleanup", { previewId, acknowledgeIrreversible }),
 };
-export const bytes = (value: number) => new Intl.NumberFormat(undefined, { style: "unit", unit: "byte", notation: "compact", unitDisplay: "narrow" }).format(value);
+const UNITS = ["KB", "MB", "GB", "TB", "PB"];
+
+/** Decimal units like Finder ("49 GB"); 3 significant digits. Locale compact notation is avoided
+ *  because it produces suffixes such as "49bnB". */
+export const bytes = (value: number): string => {
+  if (!Number.isFinite(value) || value < 1000) return `${Math.max(0, Math.round(value || 0))} bytes`;
+  let scaled = value;
+  let unit = -1;
+  while (scaled >= 1000 && unit < UNITS.length - 1) { scaled /= 1000; unit += 1; }
+  const rounded = Number(scaled.toPrecision(3));
+  if (rounded >= 1000 && unit < UNITS.length - 1) { scaled = rounded / 1000; unit += 1; }
+  return `${Number((rounded >= 1000 ? scaled : rounded).toPrecision(3))} ${UNITS[unit]}`;
+};
