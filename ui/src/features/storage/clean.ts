@@ -14,6 +14,14 @@ function checkboxLabel(text: string): { label: HTMLLabelElement; input: HTMLInpu
   return { label, input };
 }
 
+const REFUSALS: Record<string, string> = {
+  Protected: "protected system or credential location",
+  NotSelectable: "can only be reviewed, not removed",
+  KeepOneCopy: "keeping one copy of these duplicates",
+  AppNotRemovable: "app is open or made by Apple",
+  Unknown: "no longer found; scan again",
+};
+
 export interface CleanupDialogParts {
   nodes: Node[];
   permanentInput?: HTMLInputElement;
@@ -46,7 +54,7 @@ export function buildCleanupDialog(preview: Preview, selected: ScanItem[], allow
 
   const nodes: Node[] = [el("h2", "Check before removing"), el("p", `${preview.items.length} ${preview.items.length === 1 ? "item" : "items"} will be removed, freeing ${bytes(preview.totalBytes)}. Nothing happens until you confirm.`), list];
   if (preview.refused.length) {
-    const reasons = preview.refused.map((r) => `${selected.find((s) => s.id === r.itemId)?.label ?? r.itemId} — ${r.reason}`).join("; ");
+    const reasons = preview.refused.map((r) => `${selected.find((s) => s.id === r.itemId)?.label ?? r.itemId} (${REFUSALS[r.reason] ?? r.reason})`).join("; ");
     nodes.push(el("p", `Left out to keep your Mac safe (${preview.refused.length}): ${reasons}`));
   }
 

@@ -12,6 +12,7 @@ fn main() {
             commands::get_volume_summary,
             commands::start_scan,
             commands::start_app_scan,
+            commands::get_app_icon,
             commands::list_startup_items,
             commands::set_startup_item_enabled,
             commands::get_settings,

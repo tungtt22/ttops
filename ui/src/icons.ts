@@ -57,4 +57,13 @@ function tile(glyph: Glyph): HTMLElement {
 }
 
 export const ruleIcon = (ruleId: string): HTMLElement => tile(glyphFor(ruleId));
+
+/** Replaces a tile's glyph with a real image (a `data:` URL from the backend). */
+export function showImage(node: HTMLElement, src: string): void {
+  const img = document.createElement("img");
+  img.src = src;
+  img.alt = "";
+  node.className = "icon app-image";
+  node.replaceChildren(img);
+}
 export const startupIcon = (): HTMLElement => tile(G.power);

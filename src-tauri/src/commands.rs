@@ -119,6 +119,53 @@ pub fn start_scan(
     Ok(ScanStarted { scan_id })
 }
 
+/// An installed app's icon as a `data:` URL (64 px PNG), or `None` when it has no
+/// readable `.icns`. Async so rendering (which spawns `sips`) stays off the main thread.
+#[tauri::command]
+pub async fn get_app_icon(
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<Option<String>, String> {
+    let png = ttops_core::apps::app_icon(state.platform.as_ref(), std::path::Path::new(&path), 64);
+    Ok(png.map(|bytes| format!("data:image/png;base64,{}", base64(&bytes))))
+}
+
+fn base64(bytes: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let n = (u32::from(chunk[0]) << 16)
+            | (u32::from(*chunk.get(1).unwrap_or(&0)) << 8)
+            | u32::from(*chunk.get(2).unwrap_or(&0));
+        for (index, shift) in [18, 12, 6, 0].into_iter().enumerate() {
+            out.push(if index <= chunk.len() {
+                TABLE[(n >> shift) as usize & 63] as char
+            } else {
+                '='
+            });
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod base64_tests {
+    #[test]
+    fn base64_matches_rfc_4648_vectors() {
+        for (input, expected) in [
+            ("", ""),
+            ("f", "Zg=="),
+            ("fo", "Zm8="),
+            ("foo", "Zm9v"),
+            ("foob", "Zm9vYg=="),
+            ("fooba", "Zm9vYmE="),
+            ("foobar", "Zm9vYmFy"),
+        ] {
+            assert_eq!(super::base64(input.as_bytes()), expected);
+        }
+    }
+}
+
 /// Scans installed apps and leftovers in the background; emits `scan://finished`.
 #[tauri::command]
 pub fn start_app_scan(

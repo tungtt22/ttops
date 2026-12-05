@@ -1,10 +1,27 @@
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { api, bytes, type Scan, type ScanItem } from "../../api";
 import { card, el, plural, row, setStatus } from "../../ui";
-import { ruleIcon } from "../../icons";
+import { ruleIcon, showImage } from "../../icons";
 import { confirmCleanup } from "../storage/clean";
 
 let unlisten: UnlistenFn | undefined;
+
+/** Icons are cached per app path and fetched a few at a time. */
+const iconCache = new Map<string, Promise<string | null>>();
+let active = 0;
+const waiting: (() => void)[] = [];
+async function loadIcon(path: string): Promise<string | null> {
+  let pending = iconCache.get(path);
+  if (!pending) {
+    pending = (async () => {
+      if (active >= 4) await new Promise<void>((resolve) => waiting.push(resolve));
+      active += 1;
+      try { return await api.appIcon(path); } catch { return null; } finally { active -= 1; waiting.shift()?.(); }
+    })();
+    iconCache.set(path, pending);
+  }
+  return pending;
+}
 
 /** App Uninstaller: one app (with its leftovers) per row; always moved to the Trash. */
 export async function appsView(root: HTMLElement): Promise<void> {
@@ -42,7 +59,16 @@ export async function appsView(root: HTMLElement): Promise<void> {
       boxes.push([checkbox, item]);
       const leftovers = Math.max(0, item.details.length - 1);
       const meta = [single ? (leftovers ? `plus ${plural(leftovers, "related file")}` : "no related files") : "", item.guidance ?? ""].filter(Boolean).join(" · ");
-      list.append(row("label", checkbox, item.label, meta, bytes(item.sizeBytes), ruleIcon(item.ruleId)));
+      const icon = ruleIcon(item.ruleId);
+      const running = item.guidance?.startsWith("Open right now") ?? false;
+      const blocked = !item.selectable || running;
+      const trailing = el("span", "trailing");
+      if (blocked) trailing.append(el("span", "pill warn", item.selectable ? "Open" : "Can't remove"));
+      trailing.append(el("span", "item-size", bytes(item.sizeBytes)));
+      const line = row("label", checkbox, item.label, meta, trailing, icon);
+      if (blocked) line.classList.add("locked");
+      list.append(line);
+      if (single && item.details[0]) void loadIcon(item.details[0]).then((src) => { if (src) showImage(icon, src); });
     }
     box.append(list);
     action.onclick = async () => {

@@ -20,6 +20,7 @@ export const api = {
   setSettings: (settings: Settings) => invoke<Settings>("set_settings", { settings }),
   startScan: () => invoke<ScanStarted>("start_scan"),
   startAppScan: () => invoke<ScanStarted>("start_app_scan"),
+  appIcon: (path: string) => invoke<string | null>("get_app_icon", { path }),
   startupItems: () => invoke<StartupItem[]>("list_startup_items"),
   setStartupEnabled: (label: string, enabled: boolean, acknowledged: boolean) => invoke<StartupItem>("set_startup_item_enabled", { label, enabled, acknowledged }),
   cancelScan: (scanId: string) => invoke<void>("cancel_scan", { scanId }),

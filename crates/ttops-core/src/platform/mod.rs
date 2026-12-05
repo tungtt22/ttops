@@ -54,6 +54,10 @@ pub trait Platform: Send + Sync {
     fn read_plist(&self, _path: &Path) -> Option<serde_json::Value> {
         None
     }
+    /// PNG bytes of an `.icns` file scaled to `size` pixels, if the platform can render it.
+    fn render_icon_png(&self, _icns: &Path, _size: u32) -> Option<Vec<u8>> {
+        None
+    }
     /// Bundle id, display name and executable of an application bundle.
     fn bundle_info(&self, app: &Path) -> Option<BundleInfo> {
         let info = self.read_plist(&app.join("Contents/Info.plist"))?;
@@ -220,6 +224,10 @@ impl Platform for TestPlatform {
     /// Test plists are plain JSON files.
     fn read_plist(&self, path: &Path) -> Option<serde_json::Value> {
         serde_json::from_slice(&std::fs::read(path).ok()?).ok()
+    }
+    /// Tests "render" an icon by returning its bytes unchanged.
+    fn render_icon_png(&self, icns: &Path, _size: u32) -> Option<Vec<u8>> {
+        std::fs::read(icns).ok()
     }
     fn user_id(&self) -> Option<u32> {
         Some(501)

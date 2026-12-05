@@ -155,6 +155,42 @@ pub fn is_running(executable: &str, running: &[String]) -> bool {
     !executable.is_empty() && running.contains(&executable)
 }
 
+/// PNG icon of an installed app, scaled to `size` pixels. Only bundles that sit
+/// directly in one of the platform's app folders are accepted, and the icon name
+/// from Info.plist must be a plain file name inside `Contents/Resources`.
+pub fn app_icon(platform: &dyn Platform, app: &Path, size: u32) -> Option<Vec<u8>> {
+    if app
+        .components()
+        .any(|part| matches!(part, std::path::Component::ParentDir))
+    {
+        return None;
+    }
+    let in_app_dir = platform
+        .app_dirs()
+        .iter()
+        .any(|dir| app.parent() == Some(dir.as_path()));
+    if !is_bundle(app) || !in_app_dir {
+        return None;
+    }
+    let info = platform.read_plist(&app.join("Contents/Info.plist"))?;
+    let name = ["CFBundleIconFile", "CFBundleIconName"]
+        .iter()
+        .find_map(|key| info.get(*key).and_then(|value| value.as_str()))?;
+    if name.is_empty() || name.contains('/') || name.contains("..") {
+        return None;
+    }
+    let file = if name.ends_with(".icns") {
+        name.to_owned()
+    } else {
+        format!("{name}.icns")
+    };
+    let icns = app.join("Contents/Resources").join(file);
+    if !std::fs::symlink_metadata(&icns).is_ok_and(|meta| meta.is_file()) {
+        return None;
+    }
+    platform.render_icon_png(&icns, size)
+}
+
 fn is_bundle(path: &Path) -> bool {
     path.extension()
         .is_some_and(|ext| ext.eq_ignore_ascii_case("app"))
@@ -183,9 +219,9 @@ fn app_item(
 ) -> ScanItem {
     let apple = is_apple(&info.bundle_id);
     let guidance = if apple {
-        Some("Apple system app: cannot be removed.".to_owned())
+        Some("Made by Apple. TTops does not remove Apple apps.".to_owned())
     } else if is_running(&info.executable, running) {
-        Some("Running: quit the app before uninstalling.".to_owned())
+        Some("Open right now. Quit it, then scan again to remove it.".to_owned())
     } else {
         None
     };

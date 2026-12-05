@@ -112,6 +112,26 @@ impl Platform for MacOs {
         }
         serde_json::from_slice(&output.stdout).ok()
     }
+    fn render_icon_png(&self, icns: &Path, size: u32) -> Option<Vec<u8>> {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let out = std::env::temp_dir().join(format!(
+            "ttops-icon-{}-{}.png",
+            std::process::id(),
+            NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        ));
+        let status = std::process::Command::new("/usr/bin/sips")
+            .args(["-s", "format", "png", "-Z", &size.to_string()])
+            .arg(icns)
+            .arg("--out")
+            .arg(&out)
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .ok()?;
+        let png = status.success().then(|| std::fs::read(&out).ok()).flatten();
+        let _ = std::fs::remove_file(&out);
+        png
+    }
     fn user_id(&self) -> Option<u32> {
         use std::os::unix::fs::MetadataExt;
         std::fs::metadata(&self.home).ok().map(|m| m.uid())
