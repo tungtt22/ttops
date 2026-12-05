@@ -453,7 +453,10 @@ fn scan_large_files(
         let Ok(metadata) = entry.metadata() else {
             return;
         };
-        if metadata.len() < threshold || guard.check(path).is_err() {
+        if metadata.len() < threshold
+            || crate::fsutil::is_app_database(path)
+            || guard.check(path).is_err()
+        {
             return;
         }
         let mut found = item(
@@ -497,6 +500,8 @@ fn walk_unprotected(
         };
         let path = entry.path();
         let skip = claimed.iter().any(|claim| path.starts_with(claim))
+            || (entry.file_type().is_dir()
+                && crate::fsutil::VCS_DIRS.contains(&entry.file_name().to_string_lossy().as_ref()))
             || (entry.file_type().is_dir() && crate::apps::is_privacy_guarded(platform, path))
             || (entry.depth() > 0 && entry.file_type().is_dir() && guard.protects_subtree(path));
         if skip {

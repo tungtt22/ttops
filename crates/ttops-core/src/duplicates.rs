@@ -15,7 +15,7 @@ use crate::fsutil::last_modified_ms;
 use crate::guard::Guard;
 use crate::model::{Rule, ScanSession, ScanStatus, Target};
 
-const SKIP_DIRS: &[&str] = &[".git", "node_modules", ".Trash"];
+const SKIP_DIRS: &[&str] = &[".git", ".hg", ".svn", "node_modules", ".Trash"];
 const BUFFER: usize = 64 * 1024;
 
 pub(crate) fn scan_duplicates(
@@ -51,7 +51,10 @@ pub(crate) fn scan_duplicates(
             let Ok(metadata) = entry.metadata() else {
                 continue;
             };
-            if metadata.len() < min_bytes.max(1) || guard.check(entry.path()).is_err() {
+            if metadata.len() < min_bytes.max(1)
+                || crate::fsutil::is_app_database(entry.path())
+                || guard.check(entry.path()).is_err()
+            {
                 continue;
             }
             let paths = by_size.entry(metadata.len()).or_default();

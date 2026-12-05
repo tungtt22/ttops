@@ -144,13 +144,15 @@ function meta(item: ScanItem): string {
 function group(category: string, items: ScanItem[], onSelectionChange: () => void): HTMLElement {
   const total = items.reduce((sum, item) => sum + item.sizeBytes, 0);
   const boxes: HTMLInputElement[] = [];
+  const syncs: (() => void)[] = [];
+  const changed = () => { syncs.forEach((sync) => sync()); onSelectionChange(); };
   const controls: Node[] = [];
   if (category !== "C" && items.length) {
     // Category C is never part of "select all".
     const all = el("button", "link small", "Select all"); all.type = "button";
-    all.onclick = () => { boxes.forEach((box) => { if (!box.disabled) box.checked = true; }); onSelectionChange(); };
+    all.onclick = () => { boxes.forEach((box) => { if (!box.disabled) box.checked = true; }); changed(); };
     const none = el("button", "link small", "Select none"); none.type = "button";
-    none.onclick = () => { boxes.forEach((box) => { box.checked = false; }); onSelectionChange(); };
+    none.onclick = () => { boxes.forEach((box) => { box.checked = false; }); changed(); };
     controls.push(all, none);
   }
   const { card: section, head } = card(TITLES[category], bytes(total), ...controls);
@@ -160,14 +162,45 @@ function group(category: string, items: ScanItem[], onSelectionChange: () => voi
     return section;
   }
   section.append(el("p", "card-note", NOTES[category]));
-  const list = el("div", "rows");
-  for (const item of [...items].sort((a, b) => b.sizeBytes - a.sizeBytes)) {
-    const checkbox = el("input"); checkbox.type = "checkbox"; checkbox.dataset.id = item.id; checkbox.checked = item.preselected; checkbox.disabled = !item.selectable; checkbox.onchange = onSelectionChange;
+  const checkboxFor = (item: ScanItem) => {
+    const checkbox = el("input"); checkbox.type = "checkbox"; checkbox.dataset.id = item.id; checkbox.checked = item.preselected; checkbox.disabled = !item.selectable; checkbox.onchange = changed;
     boxes.push(checkbox);
-    list.append(row("label", checkbox, item.label, meta(item), bytes(item.sizeBytes)));
+    return checkbox;
+  };
+  const entries: { size: number; node: HTMLElement }[] = [];
+  const trash = items.filter((item) => item.ruleId === "trash");
+  if (trash.length) entries.push({ size: trash.reduce((sum, item) => sum + item.sizeBytes, 0), node: trashGroup(trash, checkboxFor, changed, syncs) });
+  for (const item of items.filter((entry) => entry.ruleId !== "trash")) {
+    entries.push({ size: item.sizeBytes, node: row("label", checkboxFor(item), item.label, meta(item), bytes(item.sizeBytes)) });
   }
+  const list = el("div", "rows");
+  list.append(...entries.sort((a, b) => b.size - a.size).map((entry) => entry.node));
   section.append(list);
   return section;
+}
+
+/** All Trash entries as one row; the individual files stay reachable under "Show files". */
+function trashGroup(items: ScanItem[], checkboxFor: (item: ScanItem) => HTMLInputElement, changed: () => void, syncs: (() => void)[]): HTMLElement {
+  const total = items.reduce((sum, item) => sum + item.sizeBytes, 0);
+  const children = [...items].sort((a, b) => b.sizeBytes - a.sizeBytes).map((item) => ({ item, box: checkboxFor(item) }));
+  const all = el("input"); all.type = "checkbox"; all.dataset.group = "trash";
+  all.onchange = () => { children.forEach(({ box }) => { if (!box.disabled) box.checked = all.checked; }); changed(); };
+  const sync = () => {
+    const ticked = children.filter(({ box }) => box.checked).length;
+    all.checked = ticked > 0 && ticked === children.length;
+    all.indeterminate = ticked > 0 && ticked < children.length;
+  };
+  syncs.push(sync);
+  sync();
+  const wrapper = el("div", "group");
+  wrapper.append(row("label", all, `Empty Trash · ${plural(items.length, "item")}`, "Deleted for good: files in the Trash cannot be recovered afterwards.", bytes(total)));
+  const details = el("details", "group-files");
+  details.append(el("summary", undefined, "Show files"));
+  const inner = el("div", "rows");
+  for (const { item, box } of children) inner.append(row("label", box, item.label.replace(/^Trash · /, ""), "", bytes(item.sizeBytes)));
+  details.append(inner);
+  wrapper.append(details);
+  return wrapper;
 }
 
 type RootKey = "projectRoots" | "reviewRoots";

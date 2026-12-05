@@ -253,3 +253,27 @@ fn settings_validation_rejects_protected_missing_and_file_roots() {
         .is_err()
     );
 }
+
+#[test]
+fn large_files_skip_version_control_and_app_databases() {
+    let temp = tempfile::tempdir().unwrap();
+    let platform = TestPlatform::new(temp.path(), "");
+    let home = platform.home();
+    write(&home.join("code/repo/.git/objects/pack/pack-1.pack"), 64);
+    write(&home.join("code/repo/.hg/store/data.i"), 64);
+    write(&home.join(".agent/profiles/dev/state.db"), 64);
+    write(&home.join(".agent/profiles/dev/state.db-wal"), 64);
+    write(&home.join("app/cache.sqlite"), 64);
+    write(&home.join("app/index.sqlite3-shm"), 64);
+    write(&home.join("videos/big.mov"), 64);
+
+    let mut large = rule("large-files", Category::C, RuleKind::LargeFiles);
+    large.paths = vec!["~".into()];
+    let settings = Settings {
+        large_file_threshold_bytes: 32,
+        ..Settings::default()
+    };
+    let session = run(&platform, &[large], &settings);
+    let found: Vec<_> = session.items.iter().map(target_path).collect();
+    assert_eq!(found, vec![home.join("videos/big.mov")]);
+}

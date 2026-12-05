@@ -103,6 +103,12 @@ label.item:hover { background: var(--surface-2); }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
 .dot.on { background: var(--ok); }
 
+.group { border-bottom: 1px solid var(--border); }
+.group:last-child { border-bottom: 0; }
+.group > .item { border-bottom: 0; }
+.group-files > summary { cursor: pointer; color: var(--accent); font-size: 13px; padding: 0 16px 10px 43px; }
+.group-files .item { padding-left: 43px; min-height: 36px; }
+
 /* Disk usage */
 .usage { padding: 16px; display: flex; flex-direction: column; gap: 10px; }
 .usage-top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }

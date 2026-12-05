@@ -45,3 +45,25 @@ pub fn last_modified_ms(path: &Path) -> io::Result<Option<Timestamp>> {
         .ok();
     Ok(milliseconds)
 }
+
+/// Version-control metadata directories. Their files are not user data to review.
+pub const VCS_DIRS: &[&str] = &[".git", ".hg", ".svn"];
+
+/// True for an application database or its journal (SQLite and similar).
+/// Removing one while its app runs corrupts that app's state, so such files are
+/// never offered as large files or duplicates.
+pub fn is_app_database(path: &std::path::Path) -> bool {
+    let Some(name) = path
+        .file_name()
+        .map(|name| name.to_string_lossy().to_ascii_lowercase())
+    else {
+        return false;
+    };
+    const SUFFIXES: &[&str] = &[".db", ".sqlite", ".sqlite3", ".db3", ".realm"];
+    const JOURNALS: &[&str] = &["", "-wal", "-shm", "-journal"];
+    SUFFIXES.iter().any(|suffix| {
+        JOURNALS
+            .iter()
+            .any(|journal| name.ends_with(&format!("{suffix}{journal}")))
+    })
+}
