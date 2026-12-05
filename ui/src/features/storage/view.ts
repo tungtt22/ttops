@@ -1,6 +1,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { api, bytes, type Scan, type ScanItem, type Settings } from "../../api";
 import { card, el, plural, row, setStatus } from "../../ui";
+import { ruleIcon } from "../../icons";
 import { confirmCleanup } from "./clean";
 
 interface ScanFinished { scanId: string; status: Scan["status"]; }
@@ -171,7 +172,7 @@ function group(category: string, items: ScanItem[], onSelectionChange: () => voi
   const trash = items.filter((item) => item.ruleId === "trash");
   if (trash.length) entries.push({ size: trash.reduce((sum, item) => sum + item.sizeBytes, 0), node: trashGroup(trash, checkboxFor, changed, syncs) });
   for (const item of items.filter((entry) => entry.ruleId !== "trash")) {
-    entries.push({ size: item.sizeBytes, node: row("label", checkboxFor(item), item.label, meta(item), bytes(item.sizeBytes)) });
+    entries.push({ size: item.sizeBytes, node: row("label", checkboxFor(item), item.label, meta(item), bytes(item.sizeBytes), ruleIcon(item.ruleId)) });
   }
   const list = el("div", "rows");
   list.append(...entries.sort((a, b) => b.size - a.size).map((entry) => entry.node));
@@ -193,7 +194,7 @@ function trashGroup(items: ScanItem[], checkboxFor: (item: ScanItem) => HTMLInpu
   syncs.push(sync);
   sync();
   const wrapper = el("div", "group");
-  wrapper.append(row("label", all, `Empty Trash · ${plural(items.length, "item")}`, "Deleted for good: files in the Trash cannot be recovered afterwards.", bytes(total)));
+  wrapper.append(row("label", all, `Empty Trash · ${plural(items.length, "item")}`, "Deleted for good: files in the Trash cannot be recovered afterwards.", bytes(total), ruleIcon("trash")));
   const details = el("details", "group-files");
   details.append(el("summary", undefined, "Show files"));
   const inner = el("div", "rows");

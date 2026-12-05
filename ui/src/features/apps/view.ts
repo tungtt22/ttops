@@ -1,6 +1,7 @@
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { api, bytes, type Scan, type ScanItem } from "../../api";
 import { card, el, plural, row, setStatus } from "../../ui";
+import { ruleIcon } from "../../icons";
 import { confirmCleanup } from "../storage/clean";
 
 let unlisten: UnlistenFn | undefined;
@@ -41,7 +42,7 @@ export async function appsView(root: HTMLElement): Promise<void> {
       boxes.push([checkbox, item]);
       const leftovers = Math.max(0, item.details.length - 1);
       const meta = [single ? (leftovers ? `plus ${plural(leftovers, "related file")}` : "no related files") : "", item.guidance ?? ""].filter(Boolean).join(" · ");
-      list.append(row("label", checkbox, item.label, meta, bytes(item.sizeBytes)));
+      list.append(row("label", checkbox, item.label, meta, bytes(item.sizeBytes), ruleIcon(item.ruleId)));
     }
     box.append(list);
     action.onclick = async () => {

@@ -100,13 +100,20 @@ label.item:hover { background: var(--surface-2); }
 .item-title { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .item-meta { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .item-size { font-variant-numeric: tabular-nums; color: var(--muted); font-weight: 500; white-space: nowrap; }
+.icon { width: 30px; height: 30px; flex: none; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; color: var(--tone); background: color-mix(in srgb, var(--tone) 15%, transparent); }
+.icon svg { width: 17px; height: 17px; }
+.tone-blue { --tone: #0a84ff; } .tone-orange { --tone: #ff8a00; } .tone-amber { --tone: #c98a00; }
+.tone-cyan { --tone: #00a3c4; } .tone-red { --tone: #ff3b30; } .tone-gray { --tone: #8e8e93; }
+.tone-indigo { --tone: #5856d6; } .tone-teal { --tone: #20a39e; } .tone-violet { --tone: #af52de; }
+.tone-green { --tone: #34c759; } .tone-pink { --tone: #ff2d72; }
+.group-files .item { padding-left: 85px; }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
 .dot.on { background: var(--ok); }
 
 .group { border-bottom: 1px solid var(--border); }
 .group:last-child { border-bottom: 0; }
 .group > .item { border-bottom: 0; }
-.group-files > summary { cursor: pointer; color: var(--accent); font-size: 13px; padding: 0 16px 10px 43px; }
+.group-files > summary { cursor: pointer; color: var(--accent); font-size: 13px; padding: 0 16px 10px 85px; }
 .group-files .item { padding-left: 43px; min-height: 36px; }
 
 /* Disk usage */

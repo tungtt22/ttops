@@ -18,9 +18,10 @@ export function card(title: string, badge?: string, ...trailing: Node[]): { card
 }
 
 /** One list row: leading control, title + meta, trailing size or control. */
-export function row(tag: "label" | "div", lead: Node | undefined, title: string, meta: string, trailing?: Node | string): HTMLElement {
+export function row(tag: "label" | "div", lead: Node | undefined, title: string, meta: string, trailing?: Node | string, icon?: Node): HTMLElement {
   const node = el(tag, "item");
   if (lead) node.append(lead);
+  if (icon) node.append(icon);
   const main = el("div", "item-main");
   main.append(el("div", "item-title", title));
   if (meta) main.append(el("div", "item-meta", meta));

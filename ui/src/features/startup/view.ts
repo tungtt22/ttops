@@ -1,4 +1,5 @@
 import { api, type StartupItem, type StartupScope } from "../../api";
+import { startupIcon } from "../../icons";
 import { card, el, row, setStatus } from "../../ui";
 
 const SCOPES: Record<StartupScope, string> = { userAgent: "Your background items", systemAgent: "System background items (view only)", systemDaemon: "System services (view only)" };
@@ -35,7 +36,7 @@ export async function startupView(root: HTMLElement): Promise<void> {
           };
           trailing = toggle;
         }
-        rows.append(row("div", dot, item.label, item.program ?? "", trailing));
+        rows.append(row("div", dot, item.label, item.program ?? "", trailing, startupIcon()));
       }
       box.append(rows);
       return box;
