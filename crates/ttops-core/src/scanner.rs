@@ -13,12 +13,14 @@ use crate::model::{
     now_ms,
 };
 use crate::platform::Platform;
-use crate::rules::expand_paths;
+use crate::rules::{expand_labeled_paths, expand_paths};
 use crate::tools::{NoTools, ToolProvider};
 
 static NEXT_SCAN: AtomicU64 = AtomicU64::new(1);
 pub trait ProgressSink: Send + Sync {
     fn progress(&self, current_rule: &str, items_found: usize, bytes_found: u64);
+    /// Called when step `done` of `total` (zero-based) starts, with the rule's display name.
+    fn step(&self, _done: usize, _total: usize, _name: &str) {}
 }
 pub struct NoopProgress;
 impl ProgressSink for NoopProgress {
@@ -113,11 +115,13 @@ pub fn scan_with_tools(
     if cancel.load(Ordering::Relaxed) {
         session.status = ScanStatus::Cancelled;
     }
-    for rule in ordered {
+    let total = rules.len();
+    for (done, rule) in ordered.enumerate() {
         if cancel.load(Ordering::Relaxed) {
             session.status = ScanStatus::Cancelled;
             break;
         }
+        progress.step(done, total, &rule.name);
         match rule.kind {
             RuleKind::ContainerBuildCache if session.container_available => {
                 if let Ok(size) = container.build_cache_bytes()
@@ -154,8 +158,8 @@ pub fn scan_with_tools(
                 }
             }
             RuleKind::Dir | RuleKind::DirContents | RuleKind::Children => {
-                for path in expand_paths(rule, platform) {
-                    scan_path(rule, &path, &mut session, cancel);
+                for (path, label) in expand_labeled_paths(rule, platform) {
+                    scan_path(rule, &path, &label, &mut session, cancel);
                 }
             }
             RuleKind::ProjectOutputs => {
@@ -264,7 +268,13 @@ pub fn scan_with_tools(
     session.finished_at = Some(now_ms());
     session
 }
-fn scan_path(rule: &Rule, path: &Path, session: &mut ScanSession, cancel: &AtomicBool) {
+fn scan_path(
+    rule: &Rule,
+    path: &Path,
+    label: &str,
+    session: &mut ScanSession,
+    cancel: &AtomicBool,
+) {
     if !path.exists() {
         return;
     }
@@ -282,7 +292,7 @@ fn scan_path(rule: &Rule, path: &Path, session: &mut ScanSession, cancel: &Atomi
                 path: path.to_path_buf(),
                 contents_only: matches!(rule.kind, RuleKind::DirContents),
             },
-            rule.name.clone(),
+            label.to_string(),
             size,
             last_modified_ms(path).ok().flatten(),
         )),
@@ -308,12 +318,14 @@ fn scan_children(rule: &Rule, directory: &Path, session: &mut ScanSession, cance
         if cancel.load(Ordering::Relaxed) {
             return;
         }
+        let label = format!("{} · {}", rule.name, entry.file_name().to_string_lossy());
         scan_path(
             &Rule {
                 kind: RuleKind::Dir,
                 ..rule.clone()
             },
             &entry.path(),
+            &label,
             session,
             cancel,
         );
@@ -445,7 +457,10 @@ fn scan_large_files(
         let Ok(metadata) = entry.metadata() else {
             return;
         };
-        if metadata.len() < threshold || guard.check(path).is_err() {
+        if metadata.len() < threshold
+            || crate::fsutil::is_app_database(path)
+            || guard.check(path).is_err()
+        {
             return;
         }
         let mut found = item(
@@ -489,6 +504,8 @@ fn walk_unprotected(
         };
         let path = entry.path();
         let skip = claimed.iter().any(|claim| path.starts_with(claim))
+            || (entry.file_type().is_dir()
+                && crate::fsutil::VCS_DIRS.contains(&entry.file_name().to_string_lossy().as_ref()))
             || (entry.file_type().is_dir() && crate::apps::is_privacy_guarded(platform, path))
             || (entry.depth() > 0 && entry.file_type().is_dir() && guard.protects_subtree(path));
         if skip {

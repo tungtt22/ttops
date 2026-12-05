@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3D8BFF"/>
+      <stop offset="1" stop-color="#7B4DFF"/>
+    </linearGradient>
+    <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.22"/>
+      <stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="arc" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#D9FFF1"/>
+    </linearGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="125%">
+      <feDropShadow dx="0" dy="14" stdDeviation="18" flood-color="#1B1050" flood-opacity="0.35"/>
+    </filter>
+  </defs>
+
+  <!-- macOS icon grid: 824 px tile, 100 px margin -->
+  <g filter="url(#shadow)">
+    <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)"/>
+  </g>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#gloss)"/>
+
+  <!-- Disk usage ring: faint track + freed arc -->
+  <circle cx="512" cy="536" r="232" fill="none" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="64"/>
+  <path d="M 512 304 A 232 232 0 1 1 293.9 457.4" fill="none" stroke="url(#arc)" stroke-width="64" stroke-linecap="round"/>
+
+  <!-- Center: T mark -->
+  <g fill="#FFFFFF">
+    <rect x="412" y="446" width="200" height="56" rx="28"/>
+    <rect x="484" y="446" width="56" height="186" rx="28"/>
+  </g>
+
+  <!-- Sparkle: freshly cleaned -->
+  <path d="M 300 238 C 308 290 318 300 370 308 C 318 316 308 326 300 378 C 292 326 282 316 230 308 C 282 300 292 290 300 238 Z" fill="#FFFFFF"/>
+  <path d="M 228 404 C 232 428 236 432 260 436 C 236 440 232 444 228 468 C 224 444 220 440 196 436 C 220 432 224 428 228 404 Z" fill="#FFFFFF" fill-opacity="0.85"/>
+</svg>

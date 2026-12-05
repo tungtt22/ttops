@@ -4,6 +4,7 @@ name = "Browser caches"
 category = "A"
 kind = "dirContents"
 paths = ["{cache}/Google/Chrome", "{cache}/com.apple.Safari", "{cache}/Mozilla/Firefox"]
+labels = ["Chrome", "Safari", "Firefox"]
 regenerable = true
 preselect = true
 
@@ -85,6 +86,7 @@ name = "App updater caches"
 category = "A"
 kind = "dirContents"
 paths = ["{cache}/com.github.Electron", "{cache}/SquirrelTemp"]
+labels = ["Electron", "Squirrel"]
 regenerable = true
 preselect = true
 
@@ -139,6 +141,7 @@ name = "Xcode device support files"
 category = "A"
 kind = "children"
 paths = ["~/Library/Developer/Xcode/iOS DeviceSupport", "~/Library/Developer/Xcode/watchOS DeviceSupport"]
+labels = ["iOS", "watchOS"]
 regenerable = true
 
 # Programming-language package caches (feature 002).
@@ -280,6 +283,7 @@ name = "Local AI models"
 category = "C"
 kind = "dir"
 paths = ["~/.ollama/models", "~/.cache/huggingface", "~/.lmstudio/models"]
+labels = ["Ollama", "Hugging Face", "LM Studio"]
 
 [[rules]]
 id = "chat-app-media"
@@ -290,6 +294,7 @@ paths = [
   "~/Library/Group Containers/group.net.whatsapp.WhatsApp.shared/Message/Media",
   "~/Library/Group Containers/6N38VWS5BX.ru.keepcoder.Telegram",
 ]
+labels = ["WhatsApp", "Telegram"]
 reviewOnly = true
 guidance = "Clean inside the app: open its storage settings and remove media there."
 

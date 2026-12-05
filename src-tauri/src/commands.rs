@@ -8,6 +8,7 @@ use serde::Serialize;
 use tauri::{Emitter, State};
 use ttops_core::{
     apps::scan_apps,
+    cleaner::PreviewOptions,
     guard::Guard,
     model::{CleanupPreview, CleanupRun, ScanSession, Settings, StartupItem, VolumeSummary},
     rules::load_platform_catalog,
@@ -48,6 +49,12 @@ struct TauriProgress {
 }
 
 impl ProgressSink for TauriProgress {
+    fn step(&self, done: usize, total: usize, name: &str) {
+        let _ = self.app.emit(
+            "scan://step",
+            serde_json::json!({"scanId": self.scan_id, "done": done, "total": total, "name": name}),
+        );
+    }
     fn progress(&self, current_rule: &str, items_found: usize, bytes_found: u64) {
         let mut last_sent = match self.last_sent.lock() {
             Ok(last_sent) => last_sent,
@@ -117,6 +124,77 @@ pub fn start_scan(
     });
 
     Ok(ScanStarted { scan_id })
+}
+
+/// Opens the native folder picker. Async so the dialog does not block the UI thread.
+#[tauri::command]
+pub async fn pick_folder(
+    state: State<'_, AppState>,
+    prompt: String,
+) -> Result<Option<String>, String> {
+    Ok(state
+        .platform
+        .choose_folder(&prompt)
+        .map(|path| path.to_string_lossy().into_owned()))
+}
+
+/// Existing common folders not chosen yet (Downloads, Workspace, ...).
+#[tauri::command]
+pub fn suggested_folders(
+    state: State<'_, AppState>,
+) -> Result<ttops_core::settings::SuggestedFolders, String> {
+    let current = settings::load(&state.settings_path).map_err(error)?;
+    Ok(ttops_core::settings::suggested_folders(
+        state.platform.as_ref(),
+        &current,
+    ))
+}
+
+/// An installed app's icon as a `data:` URL (64 px PNG), or `None` when it has no
+/// readable `.icns`. Async so rendering (which spawns `sips`) stays off the main thread.
+#[tauri::command]
+pub async fn get_app_icon(
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<Option<String>, String> {
+    let png = ttops_core::apps::app_icon(state.platform.as_ref(), std::path::Path::new(&path), 64);
+    Ok(png.map(|bytes| format!("data:image/png;base64,{}", base64(&bytes))))
+}
+
+fn base64(bytes: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let n = (u32::from(chunk[0]) << 16)
+            | (u32::from(*chunk.get(1).unwrap_or(&0)) << 8)
+            | u32::from(*chunk.get(2).unwrap_or(&0));
+        for (index, shift) in [18, 12, 6, 0].into_iter().enumerate() {
+            out.push(if index <= chunk.len() {
+                TABLE[(n >> shift) as usize & 63] as char
+            } else {
+                '='
+            });
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod base64_tests {
+    #[test]
+    fn base64_matches_rfc_4648_vectors() {
+        for (input, expected) in [
+            ("", ""),
+            ("f", "Zg=="),
+            ("fo", "Zm8="),
+            ("foo", "Zm9v"),
+            ("foob", "Zm9vYg=="),
+            ("fooba", "Zm9vYmE="),
+            ("foobar", "Zm9vYmFy"),
+        ] {
+            assert_eq!(super::base64(input.as_bytes()), expected);
+        }
+    }
 }
 
 /// Scans installed apps and leftovers in the background; emits `scan://finished`.
@@ -193,14 +271,21 @@ pub fn preview_cleanup(
     scan_id: String,
     item_ids: Vec<String>,
     permanent: bool,
+    remove_app_data: Option<bool>,
+    quit_running: Option<bool>,
     state: State<'_, AppState>,
 ) -> Result<CleanupPreview, String> {
     let scan = state.scans.get(&scan_id)?;
-    Ok(state
-        .cleaner
-        .lock()
-        .map_err(error)?
-        .preview(&scan, &item_ids, permanent))
+    Ok(state.cleaner.lock().map_err(error)?.preview_with(
+        &scan,
+        &item_ids,
+        PreviewOptions {
+            permanent,
+            // Uninstalls keep app data unless the user ticks the option.
+            remove_app_data: remove_app_data.unwrap_or(false),
+            quit_running: quit_running.unwrap_or(false),
+        },
+    ))
 }
 
 #[tauri::command]

@@ -47,6 +47,7 @@ fn rule(id: &str, kind: RuleKind) -> Rule {
         guidance: None,
         process_names: vec![],
         permanent_only: false,
+        labels: vec![],
         outputs: vec![],
     }
 }

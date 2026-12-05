@@ -34,6 +34,22 @@ pub fn load_platform_catalog(platform: &dyn Platform) -> Result<Vec<Rule>, RuleE
     load_catalog(platform.catalog_source())
 }
 
+/// Expanded paths with the display label for each item found there.
+pub fn expand_labeled_paths(rule: &Rule, platform: &dyn Platform) -> Vec<(PathBuf, String)> {
+    rule.paths
+        .iter()
+        .enumerate()
+        .filter_map(|(index, path)| {
+            let label = match rule.labels.get(index) {
+                Some(label) => format!("{} · {}", rule.name, label),
+                None if rule.paths.len() > 1 => format!("{} · {}", rule.name, path),
+                None => rule.name.clone(),
+            };
+            expand_path(path, platform).map(|expanded| (expanded, label))
+        })
+        .collect()
+}
+
 pub fn expand_paths(rule: &Rule, platform: &dyn Platform) -> Vec<PathBuf> {
     rule.paths
         .iter()
@@ -72,6 +88,12 @@ fn validate(rules: &[Rule]) -> Result<(), RuleError> {
         }
         if !ids.insert(&rule.id) {
             return Err(RuleError::Invalid(format!("duplicate id: {}", rule.id)));
+        }
+        if !rule.labels.is_empty() && rule.labels.len() != rule.paths.len() {
+            return Err(RuleError::Invalid(format!(
+                "labels must match paths one to one: {}",
+                rule.id
+            )));
         }
         if rule.name.trim().is_empty() {
             return Err(RuleError::Invalid(format!("name required: {}", rule.id)));

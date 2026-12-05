@@ -145,6 +145,13 @@ pub fn scan_apps(platform: &dyn Platform, cancel: &AtomicBool) -> ScanSession {
     session
 }
 
+/// True for Apple apps that ship with macOS (no App Store receipt), such as
+/// Safari. Apple apps installed from the App Store (Keynote, Xcode, ...) carry
+/// `Contents/_MASReceipt/receipt` and can be uninstalled like any other app.
+pub fn is_builtin_apple(bundle_id: &str, app: &Path) -> bool {
+    is_apple(bundle_id) && !app.join("Contents/_MASReceipt/receipt").is_file()
+}
+
 pub fn is_apple(bundle_id: &str) -> bool {
     bundle_id.to_ascii_lowercase().starts_with("com.apple.")
 }
@@ -153,6 +160,42 @@ pub fn is_apple(bundle_id: &str) -> bool {
 pub fn is_running(executable: &str, running: &[String]) -> bool {
     let executable = executable.to_ascii_lowercase();
     !executable.is_empty() && running.contains(&executable)
+}
+
+/// PNG icon of an installed app, scaled to `size` pixels. Only bundles that sit
+/// directly in one of the platform's app folders are accepted, and the icon name
+/// from Info.plist must be a plain file name inside `Contents/Resources`.
+pub fn app_icon(platform: &dyn Platform, app: &Path, size: u32) -> Option<Vec<u8>> {
+    if app
+        .components()
+        .any(|part| matches!(part, std::path::Component::ParentDir))
+    {
+        return None;
+    }
+    let in_app_dir = platform
+        .app_dirs()
+        .iter()
+        .any(|dir| app.parent() == Some(dir.as_path()));
+    if !is_bundle(app) || !in_app_dir {
+        return None;
+    }
+    let info = platform.read_plist(&app.join("Contents/Info.plist"))?;
+    let name = ["CFBundleIconFile", "CFBundleIconName"]
+        .iter()
+        .find_map(|key| info.get(*key).and_then(|value| value.as_str()))?;
+    if name.is_empty() || name.contains('/') || name.contains("..") {
+        return None;
+    }
+    let file = if name.ends_with(".icns") {
+        name.to_owned()
+    } else {
+        format!("{name}.icns")
+    };
+    let icns = app.join("Contents/Resources").join(file);
+    if !std::fs::symlink_metadata(&icns).is_ok_and(|meta| meta.is_file()) {
+        return None;
+    }
+    platform.render_icon_png(&icns, size)
 }
 
 fn is_bundle(path: &Path) -> bool {
@@ -181,11 +224,11 @@ fn app_item(
     leftovers: Vec<PathBuf>,
     running: &[String],
 ) -> ScanItem {
-    let apple = is_apple(&info.bundle_id);
+    let apple = is_builtin_apple(&info.bundle_id, path);
     let guidance = if apple {
-        Some("Apple system app: cannot be removed.".to_owned())
+        Some("Built into macOS. Apple does not allow removing it.".to_owned())
     } else if is_running(&info.executable, running) {
-        Some("Running: quit the app before uninstalling.".to_owned())
+        Some("Open now. TTops will quit it before uninstalling.".to_owned())
     } else {
         None
     };

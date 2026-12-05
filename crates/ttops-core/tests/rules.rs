@@ -188,3 +188,18 @@ regenerable = true
 "#;
     assert!(ttops_core::rules::load_catalog(trash).is_err());
 }
+
+#[test]
+fn rejects_labels_that_do_not_match_paths() {
+    let source = r#"
+[[rules]]
+id = "models"
+name = "Models"
+category = "C"
+kind = "dir"
+paths = ["~/a", "~/b"]
+labels = ["A"]
+"#;
+    let error = load_catalog(source).unwrap_err().to_string();
+    assert!(error.contains("labels must match paths"), "{error}");
+}

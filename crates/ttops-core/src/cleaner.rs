@@ -17,6 +17,20 @@ use crate::platform::Platform;
 use crate::tools::{NoTools, ToolProvider};
 
 static NEXT_PREVIEW: AtomicU64 = AtomicU64::new(1);
+/// Options chosen in the cleanup dialog.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PreviewOptions {
+    /// Delete instead of moving to the Trash (paths only; uninstalls are always permanent).
+    pub permanent: bool,
+    /// Uninstalls also delete the app's data (caches, preferences, containers, logs).
+    pub remove_app_data: bool,
+    /// Uninstalls quit an open app first instead of refusing it.
+    pub quit_running: bool,
+}
+
+/// How long an uninstall waits for an app to quit before skipping it.
+const DEFAULT_QUIT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);
+
 #[derive(Debug, thiserror::Error)]
 pub enum CleanerError {
     #[error("unknown preview")]
@@ -36,6 +50,9 @@ pub struct Cleaner {
     audit: AuditLog,
     previews: HashMap<String, CleanupPreview>,
     used: HashSet<String>,
+    /// Previews whose uninstalls may quit open apps.
+    quit_allowed: HashSet<String>,
+    quit_timeout: std::time::Duration,
 }
 impl Cleaner {
     pub fn new(
@@ -50,11 +67,17 @@ impl Cleaner {
             audit,
             previews: HashMap::new(),
             used: HashSet::new(),
+            quit_allowed: HashSet::new(),
+            quit_timeout: DEFAULT_QUIT_TIMEOUT,
         }
     }
     /// Uses `tools` for external tool cleanups (Homebrew).
     pub fn with_tools(mut self, tools: Arc<dyn ToolProvider>) -> Self {
         self.tools = tools;
+        self
+    }
+    pub fn with_quit_timeout(mut self, timeout: std::time::Duration) -> Self {
+        self.quit_timeout = timeout;
         self
     }
     pub fn preview(
@@ -63,6 +86,23 @@ impl Cleaner {
         item_ids: &[String],
         permanent: bool,
     ) -> CleanupPreview {
+        self.preview_with(
+            scan,
+            item_ids,
+            PreviewOptions {
+                permanent,
+                remove_app_data: true,
+                quit_running: false,
+            },
+        )
+    }
+    pub fn preview_with(
+        &mut self,
+        scan: &ScanSession,
+        item_ids: &[String],
+        options: PreviewOptions,
+    ) -> CleanupPreview {
+        let permanent = options.permanent;
         let guard = Guard::new(self.platform.as_ref());
         let requested: HashSet<_> = item_ids.iter().collect();
         let keep = keep_one_copy(scan, &requested);
@@ -105,7 +145,8 @@ impl Cleaner {
                 ..
             } = &item.target
             {
-                if crate::apps::is_apple(bundle_id) || crate::apps::is_running(executable, &running)
+                if crate::apps::is_builtin_apple(bundle_id, path)
+                    || (!options.quit_running && crate::apps::is_running(executable, &running))
                 {
                     refused.push(Refusal {
                         item_id: item.id.clone(),
@@ -121,21 +162,39 @@ impl Cleaner {
                     continue;
                 }
             }
-            // Uninstalls always go to the Trash; external tools are always permanent.
+            // Uninstalls and external tools are always permanent.
             let action = match &item.target {
-                Target::App { .. } => Action::Trash,
+                Target::App { .. } => Action::Permanent,
                 Target::Tool { .. } | Target::Container { .. } => Action::Permanent,
                 _ if permanent || item.permanent_only => Action::Permanent,
                 _ => Action::Trash,
+            };
+            let (target, size_bytes, details) = match &item.target {
+                Target::App {
+                    path,
+                    bundle_id,
+                    executable,
+                    ..
+                } if !options.remove_app_data => (
+                    Target::App {
+                        path: path.clone(),
+                        bundle_id: bundle_id.clone(),
+                        executable: executable.clone(),
+                        leftovers: Vec::new(),
+                    },
+                    measured_size(self.platform.as_ref(), path, item.size_bytes),
+                    item.details.iter().take(1).cloned().collect(),
+                ),
+                _ => (item.target.clone(), item.size_bytes, item.details.clone()),
             };
             items.push(PreviewItem {
                 item_id: item.id.clone(),
                 rule_id: item.rule_id.clone(),
                 label: item.label.clone(),
-                target: item.target.clone(),
-                size_bytes: item.size_bytes,
+                target,
+                size_bytes,
                 action,
-                details: item.details.clone(),
+                details,
             });
         }
         let mode = if items.iter().any(|item| item.action == Action::Permanent) {
@@ -155,6 +214,9 @@ impl Cleaner {
             items,
             refused,
         };
+        if options.quit_running {
+            self.quit_allowed.insert(preview.id.clone());
+        }
         self.previews.insert(preview.id.clone(), preview.clone());
         preview
     }
@@ -198,8 +260,9 @@ impl Cleaner {
             freed_bytes: 0,
         };
         self.audit.run_started(&run)?;
+        let quit = self.quit_allowed.contains(&run.preview_id);
         for item in &run.items {
-            for result in self.execute(item) {
+            for result in self.execute(item, quit) {
                 if matches!(result.outcome, Outcome::Succeeded) {
                     run.freed_bytes += result.size_bytes;
                 }
@@ -214,7 +277,7 @@ impl Cleaner {
         self.audit.run_finished(&run.id, run.freed_bytes)?;
         Ok(run)
     }
-    fn execute(&self, item: &PreviewItem) -> Vec<ItemResult> {
+    fn execute(&self, item: &PreviewItem, quit: bool) -> Vec<ItemResult> {
         let fail = |reason, message| ItemResult {
             item_id: item.item_id.clone(),
             label: item.label.clone(),
@@ -271,7 +334,7 @@ impl Cleaner {
                 bundle_id,
                 executable,
                 leftovers,
-            } => self.uninstall(item, path, bundle_id, executable, leftovers),
+            } => self.uninstall(item, path, bundle_id, executable, leftovers, quit),
             Target::Tool { command } => match self.tools.run(*command) {
                 Ok(()) => vec![success(item)],
                 Err(error) => vec![fail(SkipReason::Failed, Some(error))],
@@ -284,8 +347,24 @@ impl Cleaner {
         }
     }
 
-    /// Re-checks the uninstall exception at execution, then moves the bundle and
-    /// each guard-approved leftover to the Trash. Never permanent.
+    /// Polls until the app's process is gone or the quit timeout passes.
+    fn wait_until_quit(&self, executable: &str) -> bool {
+        let deadline = std::time::Instant::now() + self.quit_timeout;
+        loop {
+            if !crate::apps::is_running(executable, &self.platform.running_processes()) {
+                return true;
+            }
+            if std::time::Instant::now() >= deadline {
+                return false;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+    }
+
+    /// Re-checks the uninstall exception at execution, then deletes the bundle and
+    /// each guard-approved leftover permanently. Bundles the user does not fully
+    /// own are removed through the OS administrator prompt, decided before any
+    /// file is touched so a bundle is never left half-deleted.
     fn uninstall(
         &self,
         item: &PreviewItem,
@@ -293,6 +372,7 @@ impl Cleaner {
         bundle_id: &str,
         executable: &str,
         leftovers: &[std::path::PathBuf],
+        quit: bool,
     ) -> Vec<ItemResult> {
         let result = |label: String, size_bytes, reason: Option<SkipReason>, message| ItemResult {
             item_id: item.item_id.clone(),
@@ -315,15 +395,26 @@ impl Cleaner {
             )];
         }
         if crate::apps::is_running(executable, &self.platform.running_processes()) {
-            return vec![result(
-                item.label.clone(),
-                0,
-                Some(SkipReason::InUse),
-                Some("quit the app first".into()),
-            )];
+            let message = if !quit {
+                "quit the app first".to_owned()
+            } else if let Err(error) = self.platform.quit_app(bundle_id) {
+                format!("could not ask the app to quit: {error}")
+            } else if self.wait_until_quit(executable) {
+                String::new()
+            } else {
+                "the app did not quit; it may be waiting for you to save your work".to_owned()
+            };
+            if !message.is_empty() {
+                return vec![result(
+                    item.label.clone(),
+                    0,
+                    Some(SkipReason::InUse),
+                    Some(message),
+                )];
+            }
         }
         let guard = Guard::new(self.platform.as_ref());
-        if crate::apps::is_apple(bundle_id)
+        if crate::apps::is_builtin_apple(bundle_id, path)
             || guard
                 .check_app_bundle(path, &self.platform.app_dirs())
                 .is_err()
@@ -337,14 +428,14 @@ impl Cleaner {
         }
         let bundle_size = measured_size(self.platform.as_ref(), path, 0);
         let mut results = vec![
-            match delete_path(self.platform.as_ref(), path, Action::Trash) {
+            match delete_app_bundle(self.platform.as_ref(), path, item.action) {
                 Ok(()) => result(path.display().to_string(), bundle_size, None, None),
                 Err(error) => {
                     // Without the bundle gone, leave the leftovers in place too.
                     return vec![result(
                         path.display().to_string(),
                         0,
-                        Some(map_error(&error, Action::Trash)),
+                        Some(map_error(&error, item.action)),
                         Some(error.to_string()),
                     )];
                 }
@@ -362,12 +453,12 @@ impl Cleaner {
             }
             let size = measured_size(self.platform.as_ref(), leftover, 0);
             results.push(
-                match delete_path(self.platform.as_ref(), leftover, Action::Trash) {
+                match delete_path(self.platform.as_ref(), leftover, item.action) {
                     Ok(()) => result(label, size, None, None),
                     Err(error) => result(
                         label,
                         0,
-                        Some(map_error(&error, Action::Trash)),
+                        Some(map_error(&error, item.action)),
                         Some(error.to_string()),
                     ),
                 },
@@ -415,6 +506,32 @@ fn success(item: &PreviewItem) -> ItemResult {
         message: None,
     }
 }
+/// Deletes an app bundle. A permanent delete of a bundle containing anything the
+/// user does not own (App Store apps are owned by root) goes through the OS
+/// administrator prompt instead of a partial `remove_dir_all`.
+fn delete_app_bundle(platform: &dyn Platform, path: &Path, action: Action) -> std::io::Result<()> {
+    if action == Action::Permanent && !owned_by_current_user(platform, path) {
+        return platform.remove_with_admin_rights(path);
+    }
+    delete_path(platform, path, action)
+}
+
+fn owned_by_current_user(platform: &dyn Platform, path: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let Ok(home) = std::fs::metadata(platform.home()) else {
+        return false;
+    };
+    walkdir::WalkDir::new(path)
+        .follow_links(false)
+        .into_iter()
+        .all(|entry| {
+            entry
+                .ok()
+                .and_then(|entry| entry.metadata().ok())
+                .is_some_and(|meta| meta.uid() == home.uid())
+        })
+}
+
 fn delete_path(platform: &dyn Platform, path: &Path, action: Action) -> std::io::Result<()> {
     match action {
         Action::Permanent => {

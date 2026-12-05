@@ -54,6 +54,30 @@ pub trait Platform: Send + Sync {
     fn read_plist(&self, _path: &Path) -> Option<serde_json::Value> {
         None
     }
+    /// Deletes `path` with administrator rights after the OS asks the user for
+    /// their password. Used only for app bundles the user does not own.
+    fn remove_with_admin_rights(&self, _path: &Path) -> std::io::Result<()> {
+        Err(std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
+            "administrator removal is not available on this platform",
+        ))
+    }
+    /// Asks a running app to quit, like choosing Quit from its menu. Returns once the
+    /// request is sent; the app may still be closing (or waiting for the user to save).
+    fn quit_app(&self, _bundle_id: &str) -> std::io::Result<()> {
+        Err(std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
+            "quitting apps is not available on this platform",
+        ))
+    }
+    /// Shows the OS folder picker; `None` when cancelled or unsupported.
+    fn choose_folder(&self, _prompt: &str) -> Option<PathBuf> {
+        None
+    }
+    /// PNG bytes of an `.icns` file scaled to `size` pixels, if the platform can render it.
+    fn render_icon_png(&self, _icns: &Path, _size: u32) -> Option<Vec<u8>> {
+        None
+    }
     /// Bundle id, display name and executable of an application bundle.
     fn bundle_info(&self, app: &Path) -> Option<BundleInfo> {
         let info = self.read_plist(&app.join("Contents/Info.plist"))?;
@@ -220,6 +244,10 @@ impl Platform for TestPlatform {
     /// Test plists are plain JSON files.
     fn read_plist(&self, path: &Path) -> Option<serde_json::Value> {
         serde_json::from_slice(&std::fs::read(path).ok()?).ok()
+    }
+    /// Tests "render" an icon by returning its bytes unchanged.
+    fn render_icon_png(&self, icns: &Path, _size: u32) -> Option<Vec<u8>> {
+        std::fs::read(icns).ok()
     }
     fn user_id(&self) -> Option<u32> {
         Some(501)

@@ -47,3 +47,40 @@ fn reads_completed_runs_newest_first_and_marks_unfinished_runs_interrupted() {
     assert_eq!(runs[1].status, RunStatus::Interrupted);
     assert_eq!(runs[2].freed_bytes, 12);
 }
+
+/// The UI compares these exact strings (ui/src/api.ts); keep them in sync.
+#[test]
+fn enum_wire_values_match_the_ui_contract() {
+    use ttops_core::model::{Action, Outcome, RefusalReason, ScanStatus};
+    let json = |value: serde_json::Value| value.as_str().unwrap().to_owned();
+    assert_eq!(json(serde_json::to_value(Action::Trash).unwrap()), "trash");
+    assert_eq!(
+        json(serde_json::to_value(Action::Permanent).unwrap()),
+        "permanent"
+    );
+    assert_eq!(
+        json(serde_json::to_value(Outcome::Succeeded).unwrap()),
+        "succeeded"
+    );
+    assert_eq!(
+        json(serde_json::to_value(Outcome::Skipped).unwrap()),
+        "skipped"
+    );
+    assert_eq!(
+        json(serde_json::to_value(ScanStatus::Cancelled).unwrap()),
+        "cancelled"
+    );
+    assert_eq!(
+        json(serde_json::to_value(ScanStatus::Complete).unwrap()),
+        "complete"
+    );
+    for (reason, wire) in [
+        (RefusalReason::Protected, "protected"),
+        (RefusalReason::NotSelectable, "notSelectable"),
+        (RefusalReason::Unknown, "unknown"),
+        (RefusalReason::KeepOneCopy, "keepOneCopy"),
+        (RefusalReason::AppNotRemovable, "appNotRemovable"),
+    ] {
+        assert_eq!(json(serde_json::to_value(reason).unwrap()), wire);
+    }
+}
