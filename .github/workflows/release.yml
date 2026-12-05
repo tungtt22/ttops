@@ -1,0 +1,138 @@
+name: Release
+
+# Push a tag vX.Y.Z to build, publish a GitHub Release and update the Homebrew cask.
+# A manual run only builds the DMG as a workflow artefact; it never publishes.
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: macos-14
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      sha256: ${{ steps.dmg.outputs.sha256 }}
+      dmg: ${{ steps.dmg.outputs.name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: meta
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            version="${GITHUB_REF_NAME#v}"
+          else
+            version=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' src-tauri/tauri.conf.json | head -n1)
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Check manifest versions match
+        run: ./scripts/check-release-version.sh "${{ steps.meta.outputs.version }}"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+          components: clippy,rustfmt
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+
+      - name: Install UI dependencies
+        run: npm --prefix ui ci
+
+      - name: Quality gate
+        run: ./scripts/check.sh
+
+      - name: Build universal DMG
+        run: npm --prefix ui run tauri -- build --target universal-apple-darwin --bundles dmg
+
+      - name: Collect DMG
+        id: dmg
+        run: |
+          version="${{ steps.meta.outputs.version }}"
+          name="TTops_${version}_universal.dmg"
+          src=$(ls target/universal-apple-darwin/release/bundle/dmg/*.dmg | head -n1)
+          mkdir -p dist
+          cp "$src" "dist/$name"
+          app="target/universal-apple-darwin/release/bundle/macos/TTops.app"
+          archs=$(lipo -archs "$app/Contents/MacOS/"*)
+          echo "archs: $archs"
+          [[ "$archs" == *x86_64* && "$archs" == *arm64* ]]
+          codesign --verify --deep --strict "$app"
+          (cd dist && shasum -a 256 "$name" > "$name.sha256")
+          echo "sha256=$(cut -d' ' -f1 "dist/$name.sha256")" >> "$GITHUB_OUTPUT"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ttops-dmg
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ttops-dmg
+          path: dist
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "TTops $GITHUB_REF_NAME" \
+            --generate-notes
+
+  tap:
+    needs: [build, publish]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: ttops
+
+      - uses: actions/checkout@v4
+        with:
+          repository: tungtt22/homebrew-tap
+          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          path: homebrew-tap
+
+      - name: Verify published asset checksum
+        run: |
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/${{ needs.build.outputs.dmg }}"
+          curl -fsSL -o asset.dmg "$url"
+          echo "${{ needs.build.outputs.sha256 }}  asset.dmg" | sha256sum -c -
+
+      - name: Update cask
+        run: |
+          mkdir -p homebrew-tap/Casks
+          ttops/scripts/render-cask.sh "${{ needs.build.outputs.version }}" "${{ needs.build.outputs.sha256 }}" \
+            > homebrew-tap/Casks/ttops.rb
+          cd homebrew-tap
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add Casks/ttops.rb
+          git diff --cached --quiet && { echo "cask unchanged"; exit 0; }
+          git commit -m "chore: update ttops to v${{ needs.build.outputs.version }}"
+          git push

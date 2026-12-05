@@ -17,6 +17,15 @@ Pre-alpha. Roadmap:
 
 Current feature: `specs/001-storage-scan-clean/` (spec, plan, tasks).
 
+## Install (macOS 13+)
+
+```bash
+brew install --cask tungtt22/tap/ttops
+```
+
+One universal build for Apple Silicon and Intel. The app is not notarized; the cask clears the
+quarantine flag on `TTops.app` so it opens. Release process: `docs/release.md`.
+
 ## Safety model
 
 - Scans are read-only.
