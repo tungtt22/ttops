@@ -29,7 +29,7 @@ export function buildCleanupDialog(preview: Preview, selected: ScanItem[], allow
   const list = el("ul");
   for (const item of preview.items) {
     const entry = el("li", `${item.label} · ${bytes(item.sizeBytes)} · `);
-    entry.append(el("strong", item.action === "Permanent" ? "Delete permanently" : "Move to Trash"));
+    entry.append(el("strong", item.action === "Permanent" ? "Deleted for good" : "Moved to Trash"));
     if (item.details.length) {
       const details = el("details");
       const inner = el("ul");
@@ -38,28 +38,28 @@ export function buildCleanupDialog(preview: Preview, selected: ScanItem[], allow
         li.append(el("code", detail));
         inner.append(li);
       }
-      details.append(el("summary", `${item.details.length} detail(s)`), inner);
+      details.append(el("summary", `Show ${item.details.length} ${item.details.length === 1 ? "file" : "files"}`), inner);
       entry.append(details);
     }
     list.append(entry);
   }
 
-  const nodes: Node[] = [el("h2", "Review cleanup"), el("p", `${preview.items.length} item(s), ${bytes(preview.totalBytes)}`), list];
+  const nodes: Node[] = [el("h2", "Check before removing"), el("p", `${preview.items.length} ${preview.items.length === 1 ? "item" : "items"} will be removed, freeing ${bytes(preview.totalBytes)}. Nothing happens until you confirm.`), list];
   if (preview.refused.length) {
     const reasons = preview.refused.map((r) => `${selected.find((s) => s.id === r.itemId)?.label ?? r.itemId} — ${r.reason}`).join("; ");
-    nodes.push(el("p", `Not included (${preview.refused.length}): ${reasons}`));
+    nodes.push(el("p", `Left out to keep your Mac safe (${preview.refused.length}): ${reasons}`));
   }
 
   let permanentInput: HTMLInputElement | undefined;
   if (allowPermanent) {
-    const option = checkboxLabel("Permanently delete instead of Trash (irreversible)");
+    const option = checkboxLabel("Delete for good instead of moving to the Trash (cannot be undone)");
     option.input.id = "permanent";
     option.input.checked = permanentChosen;
     permanentInput = option.input;
     nodes.push(option.label);
   }
 
-  const ack = checkboxLabel("I understand this cannot be undone");
+  const ack = checkboxLabel("I understand these files cannot be recovered");
   ack.label.id = "ack";
   ack.label.hidden = !preview.requiresIrreversibleAck;
   nodes.push(ack.label);
@@ -68,8 +68,9 @@ export function buildCleanupDialog(preview: Preview, selected: ScanItem[], allow
   form.method = "dialog";
   const cancel = el("button", "Cancel");
   cancel.value = "cancel";
-  const confirm = el("button", "Confirm");
-  confirm.className = "primary";
+  const permanentRun = preview.items.some((item) => item.action === "Permanent");
+  const confirm = el("button", permanentRun ? "Delete for good" : "Move to Trash");
+  confirm.className = permanentRun ? "danger" : "primary";
   confirm.value = "confirm";
   confirm.disabled = preview.items.length === 0;
   form.append(cancel, confirm);

@@ -30,6 +30,9 @@ export function row(tag: "label" | "div", lead: Node | undefined, title: string,
   return node;
 }
 
+/** "1 file", "3 files". */
+export const plural = (count: number, one: string, many = `${one}s`): string => `${count} ${count === 1 ? one : many}`;
+
 export function setStatus(status: Element, text: string, busy = false): void {
   status.textContent = text;
   status.classList.toggle("busy", busy);

@@ -1,6 +1,6 @@
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { api, bytes, type Scan, type ScanItem } from "../../api";
-import { card, el, row, setStatus } from "../../ui";
+import { card, el, plural, row, setStatus } from "../../ui";
 import { confirmCleanup } from "../storage/clean";
 
 let unlisten: UnlistenFn | undefined;
@@ -9,8 +9,8 @@ let unlisten: UnlistenFn | undefined;
 export async function appsView(root: HTMLElement): Promise<void> {
   root.innerHTML = `<section>
     <header class="page-head">
-      <div><h1>Apps</h1><p class="subtitle">Uninstall apps together with their caches, preferences, containers and logs. Everything goes to the Trash, so you can restore it.</p></div>
-      <div class="toolbar"><input id="filter" placeholder="Filter by name" size="22"><button class="primary" id="scan">Scan apps</button></div>
+      <div><h1>Apps</h1><p class="subtitle">Remove apps together with the files they leave behind (caches, settings, logs). Everything goes to the Trash, so you can put it back.</p></div>
+      <div class="toolbar"><input id="filter" placeholder="Search apps" size="22"><button class="primary" id="scan">Find apps</button></div>
     </header>
     <p class="status" id="status"></p>
     <div id="results"></div>
@@ -27,12 +27,12 @@ export async function appsView(root: HTMLElement): Promise<void> {
     const term = filter.value.trim().toLowerCase();
     const apps = scan.items.filter((item) => item.ruleId === "app-uninstall" && item.label.toLowerCase().includes(term)).sort((a, b) => b.sizeBytes - a.sizeBytes);
     const orphans = scan.items.filter((item) => item.ruleId === "app-orphans" && item.label.toLowerCase().includes(term)).sort((a, b) => b.sizeBytes - a.sizeBytes);
-    results.replaceChildren(section("Installed apps", apps, true), section("Leftovers of removed apps", orphans, false));
+    results.replaceChildren(section("Installed apps", apps, true), section("Files left by deleted apps", orphans, false));
   };
   const section = (title: string, items: ScanItem[], single: boolean) => {
-    const action = el("button", "primary small", single ? "Uninstall selected" : "Move selected to Trash"); action.type = "button"; action.disabled = true;
+    const action = el("button", "primary small", single ? "Uninstall" : "Move to Trash"); action.type = "button"; action.disabled = true;
     const { card: box } = card(title, String(items.length), ...(items.length ? [action] : []));
-    if (!items.length) { box.append(el("p", "empty", "Nothing found.")); return box; }
+    if (!items.length) { box.append(el("p", "empty", filter.value.trim() ? "No match for your search." : "Nothing found.")); return box; }
     const boxes: [HTMLInputElement, ScanItem][] = [];
     const list = el("div", "rows");
     for (const item of items) {
@@ -40,7 +40,7 @@ export async function appsView(root: HTMLElement): Promise<void> {
       checkbox.onchange = () => { action.disabled = !boxes.some(([b]) => b.checked); };
       boxes.push([checkbox, item]);
       const leftovers = Math.max(0, item.details.length - 1);
-      const meta = [single ? `${leftovers} leftover item(s)` : "", item.guidance ?? ""].filter(Boolean).join(" · ");
+      const meta = [single ? (leftovers ? `plus ${plural(leftovers, "related file")}` : "no related files") : "", item.guidance ?? ""].filter(Boolean).join(" · ");
       list.append(row("label", checkbox, item.label, meta, bytes(item.sizeBytes)));
     }
     box.append(list);
@@ -51,7 +51,7 @@ export async function appsView(root: HTMLElement): Promise<void> {
         const run = await confirmCleanup(scan.id, selected, { allowPermanent: false });
         if (!run) return;
         const skipped = run.results.filter((r) => r.outcome === "Skipped");
-        setStatus(status, `Moved to Trash: ${bytes(run.freedBytes)}; ${run.results.length - skipped.length} item(s) done; ${skipped.length} skipped${skipped.length ? ` (${skipped.map((r) => `${r.label}: ${r.reason ?? "failed"}`).join(", ")})` : ""}. Scan again to refresh.`);
+        setStatus(status, `Done. Moved ${plural(run.results.length - skipped.length, "item")} to the Trash (${bytes(run.freedBytes)}).${skipped.length ? ` ${plural(skipped.length, "item")} could not be moved: ${skipped.map((r) => `${r.label} (${r.reason ?? "failed"})`).join(", ")}.` : ""} Scan again to refresh the list.`);
       } catch (error) { setStatus(status, String(error)); }
     };
     return box;
@@ -61,12 +61,12 @@ export async function appsView(root: HTMLElement): Promise<void> {
   unlisten = await listen<{ scanId: string }>("scan://finished", async ({ payload }) => {
     if (payload.scanId !== activeScanId) return;
     activeScanId = undefined; scanButton.disabled = false;
-    try { scan = await api.getScan(payload.scanId); setStatus(status, `${scan.items.filter((i) => i.ruleId === "app-uninstall").length} apps found`); draw(); }
+    try { scan = await api.getScan(payload.scanId); setStatus(status, `Found ${plural(scan.items.filter((i) => i.ruleId === "app-uninstall").length, "app")}. Tick the ones you want to remove.`); draw(); }
     catch (error) { setStatus(status, String(error)); }
   });
   filter.oninput = draw;
   scanButton.onclick = async () => {
-    scanButton.disabled = true; setStatus(status, "Scanning apps (read-only)…", true);
+    scanButton.disabled = true; setStatus(status, "Looking for apps… Nothing is changed during a scan.", true);
     try { activeScanId = (await api.startAppScan()).scanId; }
     catch (error) { setStatus(status, String(error)); scanButton.disabled = false; }
   };

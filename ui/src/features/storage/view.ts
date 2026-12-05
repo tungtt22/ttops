@@ -1,6 +1,6 @@
 import { listen } from "@tauri-apps/api/event";
 import { api, bytes, type Scan, type ScanItem, type Settings } from "../../api";
-import { card, el, row, setStatus } from "../../ui";
+import { card, el, plural, row, setStatus } from "../../ui";
 import { confirmCleanup } from "./clean";
 
 interface ScanFinished { scanId: string; status: Scan["status"]; }
@@ -8,8 +8,8 @@ interface ScanFinished { scanId: string; status: Scan["status"]; }
 export async function storageView(root: HTMLElement): Promise<void> {
   root.innerHTML = `<section>
     <header class="page-head">
-      <div><h1>Storage</h1><p class="subtitle">Scan read-only, review what was found, then move what you pick to the Trash.</p></div>
-      <div class="toolbar"><button id="cancel" hidden disabled>Cancel</button><button id="clean" disabled>Clean selected</button><button class="primary" id="scan">Scan</button></div>
+      <div><h1>Storage</h1><p class="subtitle">Find space you can free up. Scanning never deletes anything: you pick what to remove, and you confirm it before anything changes.</p></div>
+      <div class="toolbar"><button id="cancel" hidden disabled>Cancel</button><button id="clean" disabled>Remove selected</button><button class="primary" id="scan">Scan disk</button></div>
     </header>
     <div class="card usage" id="volume"><span class="hint">Loading volume…</span></div>
     <p class="status" id="status"></p>
@@ -37,12 +37,12 @@ export async function storageView(root: HTMLElement): Promise<void> {
     else earlyFinishedScanId = payload.scanId;
   });
   await listen<{ done: number; total: number; current: { label: string } }>("cleanup://progress", ({ payload }) => {
-    setStatus(status, `Cleaning ${payload.done}/${payload.total}: ${payload.current.label}`, payload.done < payload.total);
+    setStatus(status, `Removing ${payload.done} of ${payload.total}: ${payload.current.label}`, payload.done < payload.total);
   });
 
   scanButton.onclick = async () => {
     scanButton.disabled = true;
-    setStatus(status, "Scanning read-only locations…", true);
+    setStatus(status, "Scanning your disk… Nothing is deleted during a scan.", true);
     try {
       const started = await api.startScan();
       activeScanId = started.scanId;
@@ -57,7 +57,7 @@ export async function storageView(root: HTMLElement): Promise<void> {
   cancelButton.onclick = async () => {
     if (!activeScanId) return;
     cancelButton.disabled = true;
-    setStatus(status, "Cancelling scan…", true);
+    setStatus(status, "Stopping the scan…", true);
     try { await api.cancelScan(activeScanId); } catch (error) { setStatus(status, String(error)); cancelButton.disabled = false; }
   };
 }
@@ -66,8 +66,8 @@ function usage(volume: { totalBytes: number; usedBytes: number; freeBytes: numbe
   const ratio = volume.totalBytes ? volume.usedBytes / volume.totalBytes : 0;
   const top = el("div", "usage-top");
   const free = el("div");
-  free.append(el("div", "usage-free", `${bytes(volume.freeBytes)} free`), el("div", "hint", "Startup disk"));
-  top.append(free, el("span", "hint", `${bytes(volume.usedBytes)} used of ${bytes(volume.totalBytes)}`));
+  free.append(el("div", "usage-free", `${bytes(volume.freeBytes)} available`), el("div", "hint", "on your startup disk"));
+  top.append(free, el("span", "hint", `${bytes(volume.usedBytes)} of ${bytes(volume.totalBytes)} used`));
   const bar = el("div", ratio > 0.85 ? "bar high" : "bar");
   const fill = el("span");
   fill.style.width = `${Math.min(100, Math.round(ratio * 100))}%`;
@@ -77,7 +77,10 @@ function usage(volume: { totalBytes: number; usedBytes: number; freeBytes: numbe
 
 export function render(root: HTMLElement, scan: Scan): void {
   const status = root.querySelector("#status")!;
-  setStatus(status, scan.status === "Cancelled" ? "Incomplete scan — partial results retained" : "Scan complete");
+  const found = scan.items.reduce((sum, item) => sum + item.sizeBytes, 0);
+  setStatus(status, scan.status === "Cancelled"
+    ? `Scan stopped early. Showing what was found so far (${bytes(found)}).`
+    : `Scan finished. Found ${bytes(found)} in ${plural(scan.items.length, "item")}. Tick what you want to remove.`);
   const groups: Record<string, ScanItem[]> = { A: [], B: [], C: [] };
   scan.items.forEach((item) => groups[item.category].push(item));
   const results = root.querySelector("#results")!;
@@ -88,7 +91,7 @@ export function render(root: HTMLElement, scan: Scan): void {
     const selected = selectedItems();
     clean.disabled = selected.length === 0;
     clean.className = selected.length ? "primary" : "";
-    clean.textContent = selected.length ? `Clean ${bytes(selected.reduce((sum, item) => sum + item.sizeBytes, 0))}` : "Clean selected";
+    clean.textContent = selected.length ? `Remove ${plural(selected.length, "item")} · ${bytes(selected.reduce((sum, item) => sum + item.sizeBytes, 0))}` : "Remove selected";
   };
   results.replaceChildren(...Object.entries(groups).map(([category, items]) => group(category, items, updateClean)));
   updateClean();
@@ -98,19 +101,24 @@ export function render(root: HTMLElement, scan: Scan): void {
       const run = await confirmCleanup(scan.id, selected);
       if (!run) return;
       const skipped = run.results.filter((result) => result.outcome === "Skipped");
-      setStatus(status, `Cleanup complete: ${bytes(run.freedBytes)} freed; ${run.results.length - skipped.length} succeeded; ${skipped.length} skipped${skipped.length ? ` (${skipped.map((result) => `${result.label}: ${result.reason ?? "failed"}`).join(", ")})` : ""}`);
+      setStatus(status, `Done. Freed ${bytes(run.freedBytes)} by removing ${plural(run.results.length - skipped.length, "item")}.${skipped.length ? ` ${plural(skipped.length, "item")} could not be removed: ${skipped.map((result) => `${result.label} (${result.reason ?? "failed"})`).join(", ")}.` : ""} Scan again to refresh the list.`);
     } catch (error) { setStatus(status, String(error)); }
   };
 }
 
-const TITLES: Record<string, string> = { A: "Safe caches", B: "Developer build outputs", C: "Large data to review" };
+const TITLES: Record<string, string> = { A: "Caches", B: "Project build folders", C: "Large and duplicate files" };
+const NOTES: Record<string, string> = {
+  A: "Temporary files that apps recreate on their own. Safe to remove.",
+  B: "Folders such as node_modules or target inside your projects. They are rebuilt the next time you build.",
+  C: "These may be your own files. Check each one before you remove it.",
+};
 
 function meta(item: ScanItem): string {
   const parts: string[] = [];
-  if (item.projectAgeDays !== undefined && item.projectAgeDays !== null) parts.push(`project untouched ${item.projectAgeDays} day(s)`);
-  if (item.idleDays !== undefined && item.idleDays !== null) parts.push(`unused ${item.idleDays} day(s)`);
-  if (item.duplicateGroup) parts.push(`duplicate group ${item.duplicateGroup.slice(-6)}`);
-  if (item.details?.length) parts.push(`${item.details.length} detail(s) in preview`);
+  if (item.projectAgeDays !== undefined && item.projectAgeDays !== null) parts.push(`project last changed ${plural(item.projectAgeDays, "day")} ago`);
+  if (item.idleDays !== undefined && item.idleDays !== null) parts.push(`not opened for ${plural(item.idleDays, "day")}`);
+  if (item.duplicateGroup) parts.push(`duplicate copy (set ${item.duplicateGroup.slice(-6)})`);
+  if (item.details?.length) parts.push(plural(item.details.length, "file"));
   if (item.guidance) parts.push(item.guidance);
   return parts.join(" · ");
 }
@@ -130,10 +138,10 @@ function group(category: string, items: ScanItem[], onSelectionChange: () => voi
   const { card: section, head } = card(TITLES[category], bytes(total), ...controls);
   head.querySelector(".badge")?.classList.add("accent");
   if (!items.length) {
-    section.append(el("p", "empty", category === "B" ? "No build outputs found. Add a project folder in Scan settings, then scan again." : "No items found."));
+    section.append(el("p", "empty", category === "B" ? "Nothing found. Add your projects folder under Scan settings below, then scan again." : category === "C" ? "Nothing found. Add a folder to check under Scan settings below." : "Nothing to remove here."));
     return section;
   }
-  if (category === "C") section.append(el("p", "card-note", "Personal data: review and select items one by one."));
+  section.append(el("p", "card-note", NOTES[category]));
   const list = el("div", "rows");
   for (const item of [...items].sort((a, b) => b.sizeBytes - a.sizeBytes)) {
     const checkbox = el("input"); checkbox.type = "checkbox"; checkbox.dataset.id = item.id; checkbox.checked = item.preselected; checkbox.disabled = !item.selectable; checkbox.onchange = onSelectionChange;
@@ -148,7 +156,7 @@ type RootKey = "projectRoots" | "reviewRoots";
 
 async function settingsPanel(panel: HTMLDetailsElement): Promise<void> {
   let settings: Settings;
-  const summary = el("summary", undefined, "Scan settings");
+  const summary = el("summary", undefined, "Scan settings — which folders to check");
   try { settings = await api.getSettings(); } catch (error) { panel.replaceChildren(summary, el("p", "empty", `Settings unavailable: ${String(error)}`)); return; }
   const roots = (key: RootKey, title: string, empty: string) => {
     const box = el("div", "settings-group");
@@ -161,7 +169,7 @@ async function settingsPanel(panel: HTMLDetailsElement): Promise<void> {
       line.append(el("span", undefined, root), remove); box.append(line);
     }
     const add = el("div", "add-row");
-    const input = el("input"); input.placeholder = "Absolute folder path";
+    const input = el("input"); input.placeholder = "Full folder path, starting with /";
     const button = el("button", "small", "Add folder"); button.type = "button";
     button.onclick = () => { const value = input.value.trim(); if (value) void save({ ...settings, [key]: [...settings[key], value] }); };
     add.append(input, button);
@@ -171,23 +179,23 @@ async function settingsPanel(panel: HTMLDetailsElement): Promise<void> {
   const draw = (message = "") => {
     const body = el("div", "card-body");
     body.append(
-      roots("projectRoots", "Project folders · build outputs", "No project folders yet. Add one to find build outputs."),
-      roots("reviewRoots", "Duplicate search folders · large data", "No folders yet. Add one, for example your Pictures or Downloads folder."),
+      roots("projectRoots", "Where your code projects are", "None yet. Add the folder that holds your projects to find build folders you can remove."),
+      roots("reviewRoots", "Folders to check for large and duplicate files", "None yet. Add a folder, for example Downloads or Pictures."),
     );
     const threshold = el("input"); threshold.type = "number"; threshold.min = "0.1"; threshold.step = "0.1"; threshold.style.width = "90px";
     threshold.value = String(+(settings.largeFileThresholdBytes / 2 ** 30).toFixed(2));
     threshold.onchange = () => void save({ ...settings, largeFileThresholdBytes: Math.round(Number(threshold.value) * 2 ** 30) });
     const group = el("div", "settings-group");
     const line = el("label", "add-row"); line.style.alignItems = "center";
-    line.append(threshold, el("span", "hint", "GB and larger counts as a large file"));
-    group.append(el("h3", undefined, "Large file threshold"), line);
+    line.append(threshold, el("span", "hint", "GB or bigger counts as a large file"));
+    group.append(el("h3", undefined, "Large file size"), line);
     body.append(group);
     if (message) body.append(el("p", "status", message));
     panel.replaceChildren(summary, body);
   };
   const save = async (next: Settings) => {
-    try { settings = await api.setSettings(next); draw("Saved. Scan again to update results."); }
-    catch (error) { draw(`Not saved: ${String(error)}`); }
+    try { settings = await api.setSettings(next); draw("Saved. Run a new scan to see updated results."); }
+    catch (error) { draw(`Could not save: ${String(error)}`); }
     panel.open = true;
   };
   draw();
