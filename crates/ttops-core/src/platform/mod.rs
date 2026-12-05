@@ -62,6 +62,10 @@ pub trait Platform: Send + Sync {
             "administrator removal is not available on this platform",
         ))
     }
+    /// Shows the OS folder picker; `None` when cancelled or unsupported.
+    fn choose_folder(&self, _prompt: &str) -> Option<PathBuf> {
+        None
+    }
     /// PNG bytes of an `.icns` file scaled to `size` pixels, if the platform can render it.
     fn render_icon_png(&self, _icns: &Path, _size: u32) -> Option<Vec<u8>> {
         None

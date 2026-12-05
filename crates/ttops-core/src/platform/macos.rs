@@ -145,6 +145,27 @@ impl Platform for MacOs {
             },
         ))
     }
+    /// Standard macOS "choose folder" sheet; the prompt is passed as an argument.
+    fn choose_folder(&self, prompt: &str) -> Option<PathBuf> {
+        let output = std::process::Command::new("/usr/bin/osascript")
+            .args([
+                "-e",
+                "on run argv",
+                "-e",
+                "POSIX path of (choose folder with prompt (item 1 of argv))",
+                "-e",
+                "end run",
+                prompt,
+            ])
+            .output()
+            .ok()?;
+        if !output.status.success() {
+            return None;
+        }
+        let text = String::from_utf8(output.stdout).ok()?;
+        let path = text.trim_end_matches('\n').trim_end_matches('/');
+        (!path.is_empty()).then(|| PathBuf::from(path))
+    }
     fn render_icon_png(&self, icns: &Path, size: u32) -> Option<Vec<u8>> {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let out = std::env::temp_dir().join(format!(

@@ -17,6 +17,8 @@ export interface CleanupProgress { runId: string; done: number; total: number; c
 export const api = {
   volume: () => invoke<Volume>("get_volume_summary"),
   getSettings: () => invoke<Settings>("get_settings"),
+  suggestedFolders: () => invoke<{ projectRoots: string[]; reviewRoots: string[] }>("suggested_folders"),
+  pickFolder: (prompt: string) => invoke<string | null>("pick_folder", { prompt }),
   setSettings: (settings: Settings) => invoke<Settings>("set_settings", { settings }),
   startScan: () => invoke<ScanStarted>("start_scan"),
   startAppScan: () => invoke<ScanStarted>("start_app_scan"),

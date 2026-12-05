@@ -241,3 +241,38 @@ fn single_path_rules_keep_the_plain_rule_name() {
     );
     assert_eq!(session.items[0].label, "Cache");
 }
+
+#[derive(Default)]
+struct Steps(std::sync::Mutex<Vec<(usize, usize, String)>>);
+impl ttops_core::scanner::ProgressSink for Steps {
+    fn progress(&self, _: &str, _: usize, _: u64) {}
+    fn step(&self, done: usize, total: usize, name: &str) {
+        self.0.lock().unwrap().push((done, total, name.to_owned()));
+    }
+}
+
+#[test]
+fn reports_each_step_with_its_position_and_name() {
+    let temp = tempfile::tempdir().unwrap();
+    let platform = TestPlatform::new(temp.path(), "");
+    let mut first = path_rule(RuleKind::Dir, "~/a".into());
+    first.name = "First cache".into();
+    let mut second = path_rule(RuleKind::Dir, "~/b".into());
+    second.id = "second".into();
+    second.name = "Second cache".into();
+    let steps = Steps::default();
+    scan(
+        &platform,
+        &[first, second],
+        &NoContainers,
+        &AtomicBool::new(false),
+        &steps,
+    );
+    assert_eq!(
+        *steps.0.lock().unwrap(),
+        vec![
+            (0, 2, "First cache".to_owned()),
+            (1, 2, "Second cache".to_owned())
+        ]
+    );
+}

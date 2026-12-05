@@ -49,6 +49,12 @@ struct TauriProgress {
 }
 
 impl ProgressSink for TauriProgress {
+    fn step(&self, done: usize, total: usize, name: &str) {
+        let _ = self.app.emit(
+            "scan://step",
+            serde_json::json!({"scanId": self.scan_id, "done": done, "total": total, "name": name}),
+        );
+    }
     fn progress(&self, current_rule: &str, items_found: usize, bytes_found: u64) {
         let mut last_sent = match self.last_sent.lock() {
             Ok(last_sent) => last_sent,
@@ -118,6 +124,30 @@ pub fn start_scan(
     });
 
     Ok(ScanStarted { scan_id })
+}
+
+/// Opens the native folder picker. Async so the dialog does not block the UI thread.
+#[tauri::command]
+pub async fn pick_folder(
+    state: State<'_, AppState>,
+    prompt: String,
+) -> Result<Option<String>, String> {
+    Ok(state
+        .platform
+        .choose_folder(&prompt)
+        .map(|path| path.to_string_lossy().into_owned()))
+}
+
+/// Existing common folders not chosen yet (Downloads, Workspace, ...).
+#[tauri::command]
+pub fn suggested_folders(
+    state: State<'_, AppState>,
+) -> Result<ttops_core::settings::SuggestedFolders, String> {
+    let current = settings::load(&state.settings_path).map_err(error)?;
+    Ok(ttops_core::settings::suggested_folders(
+        state.platform.as_ref(),
+        &current,
+    ))
 }
 
 /// An installed app's icon as a `data:` URL (64 px PNG), or `None` when it has no

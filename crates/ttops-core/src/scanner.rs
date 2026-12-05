@@ -19,6 +19,8 @@ use crate::tools::{NoTools, ToolProvider};
 static NEXT_SCAN: AtomicU64 = AtomicU64::new(1);
 pub trait ProgressSink: Send + Sync {
     fn progress(&self, current_rule: &str, items_found: usize, bytes_found: u64);
+    /// Called when step `done` of `total` (zero-based) starts, with the rule's display name.
+    fn step(&self, _done: usize, _total: usize, _name: &str) {}
 }
 pub struct NoopProgress;
 impl ProgressSink for NoopProgress {
@@ -113,11 +115,13 @@ pub fn scan_with_tools(
     if cancel.load(Ordering::Relaxed) {
         session.status = ScanStatus::Cancelled;
     }
-    for rule in ordered {
+    let total = rules.len();
+    for (done, rule) in ordered.enumerate() {
         if cancel.load(Ordering::Relaxed) {
             session.status = ScanStatus::Cancelled;
             break;
         }
+        progress.step(done, total, &rule.name);
         match rule.kind {
             RuleKind::ContainerBuildCache if session.container_available => {
                 if let Ok(size) = container.build_cache_bytes()

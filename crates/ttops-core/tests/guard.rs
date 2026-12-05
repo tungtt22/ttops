@@ -84,3 +84,20 @@ fn nonexistent_path_is_checked_literally() {
     assert!(g.check(&d.path().join("system/missing")).is_err());
     assert!(g.check(&p.cache_dir().join("missing")).is_ok());
 }
+
+#[test]
+fn suggests_only_existing_common_folders_not_already_chosen() {
+    let temp = tempfile::tempdir().unwrap();
+    let platform = ttops_core::platform::TestPlatform::new(temp.path(), "");
+    let home = ttops_core::platform::Platform::home(&platform);
+    for dir in ["Downloads", "Pictures", "Workspace"] {
+        std::fs::create_dir_all(home.join(dir)).unwrap();
+    }
+    let settings = ttops_core::model::Settings {
+        review_roots: vec![home.join("Pictures")],
+        ..Default::default()
+    };
+    let suggested = ttops_core::settings::suggested_folders(&platform, &settings);
+    assert_eq!(suggested.project_roots, vec![home.join("Workspace")]);
+    assert_eq!(suggested.review_roots, vec![home.join("Downloads")]);
+}

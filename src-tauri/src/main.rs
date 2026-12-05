@@ -13,6 +13,8 @@ fn main() {
             commands::start_scan,
             commands::start_app_scan,
             commands::get_app_icon,
+            commands::pick_folder,
+            commands::suggested_folders,
             commands::list_startup_items,
             commands::set_startup_item_enabled,
             commands::get_settings,

@@ -97,3 +97,59 @@ mod tests {
         assert_eq!(load(&path).unwrap(), settings);
     }
 }
+
+/// Common folders that exist on this machine and are not chosen yet, offered
+/// as one-click additions in the settings panel.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SuggestedFolders {
+    pub project_roots: Vec<std::path::PathBuf>,
+    pub review_roots: Vec<std::path::PathBuf>,
+}
+
+const PROJECT_FOLDERS: &[&str] = &[
+    "Workspace",
+    "Projects",
+    "Developer",
+    "Code",
+    "code",
+    "src",
+    "repos",
+    "git",
+];
+const REVIEW_FOLDERS: &[&str] = &[
+    "Downloads",
+    "Desktop",
+    "Documents",
+    "Pictures",
+    "Movies",
+    "Music",
+];
+
+pub fn suggested_folders(
+    platform: &dyn crate::platform::Platform,
+    settings: &Settings,
+) -> SuggestedFolders {
+    let home = platform.home();
+    let pick = |names: &[&str], chosen: &[std::path::PathBuf]| {
+        let mut found: Vec<std::path::PathBuf> = Vec::new();
+        for name in names {
+            let path = home.join(name);
+            let is_dir = std::fs::symlink_metadata(&path).is_ok_and(|meta| meta.is_dir());
+            // Case-insensitive file systems report "Code" and "code" as the same folder.
+            let duplicate = found.iter().any(|other| {
+                other
+                    .to_string_lossy()
+                    .eq_ignore_ascii_case(&path.to_string_lossy())
+            });
+            if is_dir && !duplicate && !chosen.contains(&path) {
+                found.push(path);
+            }
+        }
+        found
+    };
+    SuggestedFolders {
+        project_roots: pick(PROJECT_FOLDERS, &settings.project_roots),
+        review_roots: pick(REVIEW_FOLDERS, &settings.review_roots),
+    }
+}

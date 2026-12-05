@@ -144,6 +144,21 @@ button.large { padding: 9px 20px; font-size: 14px; font-weight: 600; }
 .action-bar { position: sticky; bottom: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 -4px 16px rgb(0 0 0 / 8%); }
 .action-bar span { font-weight: 600; }
 
+/* Scan progress */
+.scan-progress { padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.progress-top { display: flex; justify-content: space-between; gap: 12px; }
+
+/* Folder chips */
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 4px 6px 4px 12px; background: var(--accent-soft); color: var(--text); font-size: 13px; border: 1px solid transparent; box-shadow: none; }
+.chip-remove { border: 0; background: none; box-shadow: none; padding: 0 6px; color: var(--muted); font-size: 12px; }
+.chip-remove:hover:not(:disabled) { background: none; color: var(--danger); }
+button.chip.suggest { padding: 4px 12px; background: var(--surface); border: 1px dashed var(--border); color: var(--accent); }
+button.chip.choose { padding: 4px 12px; background: var(--surface); border: 1px solid var(--border); }
+details.manual > summary { cursor: pointer; color: var(--muted); font-size: 12px; margin-top: 4px; }
+details.manual .add-row { margin-top: 6px; }
+select { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 7px; padding: 4px 8px; }
+
 /* Status line */
 .status { padding: 9px 14px; border-radius: 8px; background: var(--accent-soft); color: var(--text); }
 .status:empty { display: none; }
@@ -177,3 +192,4 @@ details.card[open] > summary { border-bottom: 1px solid var(--border); }
 .dialog code { font-size: 11px; color: var(--muted); word-break: break-all; }
 .dialog label { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
 .dialog form { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.card-body > .settings-group + .settings-group { border-top: 1px solid var(--border); padding-top: 14px; margin-top: 4px; }

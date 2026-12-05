@@ -22,10 +22,15 @@ export async function storageView(root: HTMLElement): Promise<void> {
       </ol>
       <div><button class="primary large" id="intro-scan" type="button">Scan disk now</button></div>
     </div>
+    <details class="card" id="settings"></details>
+    <div class="card scan-progress" id="progress" hidden>
+      <div class="progress-top"><strong id="progress-step">Starting…</strong><span class="hint" id="progress-count"></span></div>
+      <div class="bar"><span id="progress-fill" style="width:0%"></span></div>
+      <span class="hint" id="progress-found">Nothing found yet</span>
+    </div>
     <p class="status" id="status"></p>
     <div id="results"></div>
     <div class="action-bar" id="action-bar" hidden><span id="selection">Nothing selected yet. Tick items above.</span><button id="clean" disabled>Remove selected</button></div>
-    <details class="card" id="settings"></details>
   </section>`;
   await settingsPanel(root.querySelector<HTMLDetailsElement>("#settings")!);
   const volumeBox = root.querySelector<HTMLElement>("#volume")!;
@@ -36,7 +41,27 @@ export async function storageView(root: HTMLElement): Promise<void> {
   const cancelButton = root.querySelector<HTMLButtonElement>("#cancel")!;
   let activeScanId: string | undefined;
   let earlyFinishedScanId: string | undefined;
+  let scanning = false;
+  const progress = root.querySelector<HTMLElement>("#progress")!;
+  const progressStep = root.querySelector<HTMLElement>("#progress-step")!;
+  const progressCount = root.querySelector<HTMLElement>("#progress-count")!;
+  const progressFill = root.querySelector<HTMLElement>("#progress-fill")!;
+  const progressFound = root.querySelector<HTMLElement>("#progress-found")!;
+  // Events can arrive before startScan returns the id, so accept them while a scan is starting.
+  const isCurrent = (scanId: string) => scanning && (activeScanId === undefined || activeScanId === scanId);
+  await listen<{ scanId: string; done: number; total: number; name: string }>("scan://step", ({ payload }) => {
+    if (!isCurrent(payload.scanId)) return;
+    progressStep.textContent = `Checking ${payload.name}…`;
+    progressCount.textContent = `Step ${payload.done + 1} of ${payload.total}`;
+    progressFill.style.width = `${Math.round((payload.done / Math.max(1, payload.total)) * 100)}%`;
+  });
+  await listen<{ scanId: string; itemsFound: number; bytesFound: number }>("scan://progress", ({ payload }) => {
+    if (!isCurrent(payload.scanId)) return;
+    progressFound.textContent = `Found so far: ${bytes(payload.bytesFound)} in ${plural(payload.itemsFound, "item")}`;
+  });
   const finishScan = async (scanId: string) => {
+    scanning = false;
+    progress.hidden = true;
     activeScanId = undefined;
     cancelButton.hidden = true;
     cancelButton.disabled = true;
@@ -56,7 +81,13 @@ export async function storageView(root: HTMLElement): Promise<void> {
   scanButton.onclick = async () => {
     intro.hidden = true;
     scanButton.disabled = true;
-    setStatus(status, "Scanning your disk… Nothing is deleted during a scan.", true);
+    scanning = true;
+    progressStep.textContent = "Starting…";
+    progressCount.textContent = "";
+    progressFill.style.width = "0%";
+    progressFound.textContent = "Nothing found yet";
+    progress.hidden = false;
+    setStatus(status, "");
     try {
       const started = await api.startScan();
       activeScanId = started.scanId;
@@ -64,6 +95,8 @@ export async function storageView(root: HTMLElement): Promise<void> {
       cancelButton.disabled = false;
       if (earlyFinishedScanId === activeScanId) void finishScan(activeScanId);
     } catch (error) {
+      scanning = false;
+      progress.hidden = true;
       setStatus(status, String(error));
       scanButton.disabled = false;
     }
@@ -206,47 +239,81 @@ function trashGroup(items: ScanItem[], checkboxFor: (item: ScanItem) => HTMLInpu
 
 type RootKey = "projectRoots" | "reviewRoots";
 
+const folderName = (path: string) => path.split("/").filter(Boolean).pop() ?? path;
+
+/** "What to scan": folders as removable chips, one-click suggestions, a native folder picker. */
 async function settingsPanel(panel: HTMLDetailsElement): Promise<void> {
   let settings: Settings;
-  const summary = el("summary", undefined, "Scan settings — which folders to check");
+  const summary = el("summary", undefined, "What to scan");
   try { settings = await api.getSettings(); } catch (error) { panel.replaceChildren(summary, el("p", "empty", `Settings unavailable: ${String(error)}`)); return; }
-  const roots = (key: RootKey, title: string, empty: string) => {
+  let suggested: { projectRoots: string[]; reviewRoots: string[] } = { projectRoots: [], reviewRoots: [] };
+  const refreshSuggestions = async () => { try { suggested = await api.suggestedFolders(); } catch { suggested = { projectRoots: [], reviewRoots: [] }; } };
+  await refreshSuggestions();
+  // Open by default until the user has chosen at least one folder.
+  panel.open = !settings.projectRoots.length && !settings.reviewRoots.length;
+
+  const group = (key: RootKey, title: string, hint: string, prompt: string) => {
     const box = el("div", "settings-group");
-    box.append(el("h3", undefined, title));
-    if (!settings[key].length) box.append(el("p", "hint", empty));
+    box.append(el("h3", undefined, title), el("p", "hint", hint));
+    const chips = el("div", "chips");
     for (const root of settings[key]) {
-      const line = el("div", "path-row");
-      const remove = el("button", "link small", "Remove"); remove.type = "button";
+      const chip = el("span", "chip");
+      chip.title = root;
+      const remove = el("button", "chip-remove", "✕"); remove.type = "button"; remove.title = `Stop scanning ${root}`;
       remove.onclick = () => void save({ ...settings, [key]: settings[key].filter((other) => other !== root) });
-      line.append(el("span", undefined, root), remove); box.append(line);
+      chip.append(el("span", undefined, folderName(root)), remove);
+      chips.append(chip);
     }
-    const add = el("div", "add-row");
+    for (const path of suggested[key]) {
+      const add = el("button", "chip suggest", `+ ${folderName(path)}`); add.type = "button"; add.title = `Add ${path}`;
+      add.onclick = () => void save({ ...settings, [key]: [...settings[key], path] });
+      chips.append(add);
+    }
+    const choose = el("button", "chip choose", "Choose folder…"); choose.type = "button";
+    choose.onclick = async () => {
+      const path = await api.pickFolder(prompt).catch(() => null);
+      if (path && !settings[key].includes(path)) void save({ ...settings, [key]: [...settings[key], path] });
+    };
+    chips.append(choose);
+    if (!settings[key].length) box.append(el("p", "hint", "Nothing chosen yet. Click a suggestion or choose a folder."));
+    box.append(chips);
+    // Typing a path stays available for folders the picker cannot reach.
+    const manual = el("details", "manual");
+    manual.append(el("summary", undefined, "Type a path instead"));
+    const line = el("div", "add-row");
     const input = el("input"); input.placeholder = "Full folder path, starting with /";
-    const button = el("button", "small", "Add folder"); button.type = "button";
-    button.onclick = () => { const value = input.value.trim(); if (value) void save({ ...settings, [key]: [...settings[key], value] }); };
-    add.append(input, button);
-    box.append(add);
+    const addTyped = el("button", "small", "Add"); addTyped.type = "button";
+    addTyped.onclick = () => { const value = input.value.trim(); if (value) void save({ ...settings, [key]: [...settings[key], value] }); };
+    line.append(input, addTyped);
+    manual.append(line);
+    box.append(manual);
     return box;
   };
+
   const draw = (message = "") => {
     const body = el("div", "card-body");
     body.append(
-      roots("projectRoots", "Where your code projects are", "None yet. Add the folder that holds your projects to find build folders you can remove."),
-      roots("reviewRoots", "Folders to check for large and duplicate files", "None yet. Add a folder, for example Downloads or Pictures."),
+      el("p", "hint", "Caches, logs and the Trash are always checked. Choose extra folders below."),
+      group("projectRoots", "Code projects", "Finds build folders (node_modules, target, build…) you can rebuild later.", "Choose a folder that contains your code projects"),
+      group("reviewRoots", "Large and duplicate files", "Finds big files and identical copies for you to review.", "Choose a folder to check for large and duplicate files"),
     );
-    const threshold = el("input"); threshold.type = "number"; threshold.min = "0.1"; threshold.step = "0.1"; threshold.style.width = "90px";
-    threshold.value = String(+(settings.largeFileThresholdBytes / 2 ** 30).toFixed(2));
-    threshold.onchange = () => void save({ ...settings, largeFileThresholdBytes: Math.round(Number(threshold.value) * 2 ** 30) });
-    const group = el("div", "settings-group");
+    const size = el("select");
+    const current = +(settings.largeFileThresholdBytes / 2 ** 30).toFixed(2);
+    for (const gb of Array.from(new Set([0.5, 1, 2, 5, 10, current])).sort((a, b) => a - b)) {
+      const option = el("option", undefined, `${gb} GB`); option.value = String(gb); option.selected = gb === current;
+      size.append(option);
+    }
+    size.onchange = () => void save({ ...settings, largeFileThresholdBytes: Math.round(Number(size.value) * 2 ** 30) });
+    const sizeGroup = el("div", "settings-group");
     const line = el("label", "add-row"); line.style.alignItems = "center";
-    line.append(threshold, el("span", "hint", "GB or bigger counts as a large file"));
-    group.append(el("h3", undefined, "Large file size"), line);
-    body.append(group);
+    line.append(el("span", "hint", "Count a file as large from"), size);
+    sizeGroup.append(el("h3", undefined, "Large file size"), line);
+    body.append(sizeGroup);
     if (message) body.append(el("p", "status", message));
     panel.replaceChildren(summary, body);
   };
   const save = async (next: Settings) => {
-    try { settings = await api.setSettings(next); draw("Saved. Run a new scan to see updated results."); }
+    try { settings = await api.setSettings(next); await refreshSuggestions(); draw("Saved. Scan again to see updated results."); }
     catch (error) { draw(`Could not save: ${String(error)}`); }
     panel.open = true;
   };
