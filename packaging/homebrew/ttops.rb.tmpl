@@ -1,0 +1,35 @@
+cask "ttops" do
+  version "@VERSION@"
+  sha256 "@SHA256@"
+
+  url "https://github.com/tungtt22/ttops/releases/download/v#{version}/TTops_#{version}_universal.dmg"
+  name "TTops"
+  desc "Scan and safely clean disk storage"
+  homepage "https://github.com/tungtt22/ttops"
+
+  livecheck do
+    url :url
+    strategy :github_latest
+  end
+
+  depends_on macos: :ventura
+
+  app "TTops.app"
+
+  # TTops is ad-hoc signed, not notarized. Clear the quarantine flag on this app only so
+  # Gatekeeper does not report it as damaged.
+  postflight_steps do
+    run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "TTops.app"], base: :appdir
+  end
+
+  zap trash: [
+    "~/Library/Application Support/com.tungtt22.ttops",
+    "~/Library/Caches/com.tungtt22.ttops",
+    "~/Library/WebKit/com.tungtt22.ttops",
+  ]
+
+  caveats <<~EOS
+    TTops is not notarized by Apple. This cask removes the quarantine
+    attribute from TTops.app so it can open.
+  EOS
+end
