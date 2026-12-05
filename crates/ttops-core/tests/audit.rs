@@ -54,11 +54,26 @@ fn enum_wire_values_match_the_ui_contract() {
     use ttops_core::model::{Action, Outcome, RefusalReason, ScanStatus};
     let json = |value: serde_json::Value| value.as_str().unwrap().to_owned();
     assert_eq!(json(serde_json::to_value(Action::Trash).unwrap()), "trash");
-    assert_eq!(json(serde_json::to_value(Action::Permanent).unwrap()), "permanent");
-    assert_eq!(json(serde_json::to_value(Outcome::Succeeded).unwrap()), "succeeded");
-    assert_eq!(json(serde_json::to_value(Outcome::Skipped).unwrap()), "skipped");
-    assert_eq!(json(serde_json::to_value(ScanStatus::Cancelled).unwrap()), "cancelled");
-    assert_eq!(json(serde_json::to_value(ScanStatus::Complete).unwrap()), "complete");
+    assert_eq!(
+        json(serde_json::to_value(Action::Permanent).unwrap()),
+        "permanent"
+    );
+    assert_eq!(
+        json(serde_json::to_value(Outcome::Succeeded).unwrap()),
+        "succeeded"
+    );
+    assert_eq!(
+        json(serde_json::to_value(Outcome::Skipped).unwrap()),
+        "skipped"
+    );
+    assert_eq!(
+        json(serde_json::to_value(ScanStatus::Cancelled).unwrap()),
+        "cancelled"
+    );
+    assert_eq!(
+        json(serde_json::to_value(ScanStatus::Complete).unwrap()),
+        "complete"
+    );
     for (reason, wire) in [
         (RefusalReason::Protected, "protected"),
         (RefusalReason::NotSelectable, "notSelectable"),
